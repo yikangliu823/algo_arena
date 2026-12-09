@@ -1,6 +1,7 @@
 # STRIDE threat model, AlgoArena route B
 
-Data flows: Google sign-in; room document (host writes, players read); answers (players create); pub records
+Data flows: Northeastern email-link or Google sign-in; room document (host writes, its host and current members
+read; per-player data in host-only priv/board and per-player me/{uid}, v1.2); room codes (codes/{CODE}); answers (players create); pub records
 (players write, their host reads); report deliveries (host writes, recipient reads); `coach` function (signed-in
 callers; Anthropic API with a server-held key). The host is trusted; players and anyone with a Google account are not.
 
@@ -25,3 +26,11 @@ callers; Anthropic API with a server-held key). The host is trusted; players and
 | T6 | Tampering | Replace or delete an uploaded question image | storage.rules: create only, `resource == null`; no update or delete | storage.test "cannot be overwritten or deleted" | emulator PASS (2026-11-04) |
 | I5 | Info disclosure | Read an uploaded file without being in the game | none by design: files are public by link (random id, no listing) | storage.test "anyone may read", "nobody may list" | accepted: course material only |
 | D4 | Denial of service / cost | Fill the bucket | storage.rules: approved hosts only, 20 MB per file, fixed types | storage.test (non-host, size, type) | emulator PASS (2026-11-04); no per-host total cap |
+| I6 | Info disclosure | A signed-in student reads other players' uids, choices and times from the room, or lists rooms | v1.2: the room holds no per-player data; full board in `priv/board` (host only), own score in `me/{uid}`; rooms and codes cannot be listed; reading a room needs membership of its current session | rules.test "readable by its host and current members only", "full board is host-only", "codes cannot be listed" | emulator PASS (2026-12-08) |
+| S3 | Spoofing | Join a game without being on the class roster | membership needs the room's current code and sid while the game is open; no allowlist | rules.test "joining needs the room's current code and sid" | accepted deviation from M-02 (owner, 2026-12-08): the host checks the roster in the lobby |
+| T7 | Tampering | Change the questions or answer key of a played session after the fact | rules: `profile/sessions/{sid}/content/*` is write-once (identical rewrite only), even for its owner; scoring version recorded per session | rules.test "question snapshot is write-once"; e2e write-once check | emulator PASS (2026-12-08) |
+| T8 | Tampering | Formula injection when a researcher opens a CSV export in a spreadsheet | cells starting with =, +, -, @, tab or CR get an apostrophe (plain numbers kept) | e2e CSV guard check | mock PASS (2026-12-08) |
+| T9 | Tampering | A `javascript:` or http link in an imported question or library file | imports and the editor require https; non-http(s) references render as text; library files with any non-https item are refused whole | e2e import and library checks | mock PASS (2026-12-08) |
+| I7 | Info disclosure | Display names leave the host's machine in the reports ZIP | ZIP files and headings use pseudonymous ids; provenance has no names | e2e "reports zip contains no display name" | mock PASS (2026-12-08) |
+| E2 | Elevation / cost | Use `coach` as a general model proxy | v1.2: every call must name a report kind; the reply is held to that kind's server-side schema | functions unit "a request without a report kind is refused"; functions emulator | unit and emulator PASS (2026-12-08) |
+| D5 | Denial of service / integrity | Recommend an unvetted link in an AI report | candidates only from `meta/lib`; links in model text shown as plain text; no zero-match or fallback candidates | e2e library and report-link checks | mock PASS (2026-12-08) |

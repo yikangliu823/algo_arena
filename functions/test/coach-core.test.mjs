@@ -47,9 +47,10 @@ function setup({ seed = {}, fetch = okFetch(), now = NOW } = {}) {
   const deps = firestoreDeps(db, { fetch, apiKey: () => "sk-test", now: () => now });
   return { db, deps, fetch };
 }
-// Host calls must name a session; call() adds the host's own unless the test sets sid.
+// Host calls must name a session; call() adds the host's own unless the test sets sid, and kind "personal" unless the
+// test sets kind.
 const HOST_SID = { host1: "S1", ta1: "T1" };
-const call = (deps, uid, data) => runCoach({ uid, data: { ...(HOST_SID[uid] && !("sid" in data) ? { sid: HOST_SID[uid] } : {}), ...data }, deps });
+const call = (deps, uid, data) => runCoach({ uid, data: { ...(HOST_SID[uid] && !("sid" in data) ? { sid: HOST_SID[uid] } : {}), ...("kind" in data ? {} : { kind: "personal" }), ...data }, deps });
 const sessionUsed = (db, uid, sid) => (db.docs.get(`aiQuota/${uid}_s_${sid}`) || {}).count || 0;
 const quota = (db, uid, now = NOW) => (db.docs.get(`aiQuota/${uid}_${dayKey(now)}`) || {}).count || 0;
 // Every refusal must also carry a message the page can show.
@@ -223,9 +224,9 @@ test("class summaries ask for the class-summary JSON schema", async () => {
 });
 // The live failure of 2026-11-04: Sonnet 5.5 answered every forced-tool report call with HTTP 400.
 test("every model tier and report kind passes the Messages API request rules", async () => {
-  for (const tier of Object.keys(DEFAULTS.models)) for (const kind of [null, ...Object.keys(SCHEMAS)]) {
+  for (const tier of Object.keys(DEFAULTS.models)) for (const kind of Object.keys(SCHEMAS)) {
     const { deps, fetch } = setup({ fetch: okFetch('{"overview":"o"}') });
-    await call(deps, "host1", { prompt: "x", tier, ...(kind ? { kind } : {}) });
+    await call(deps, "host1", { prompt: "x", tier, kind });
     assert.equal(contractProblem(fetch.calls[0].body), null, `${tier}/${kind}`);
   }
 });
@@ -240,7 +241,12 @@ test("a report reply that is not a JSON object is empty_completion and refunds",
     const { deps, db } = setup({ fetch: okFetch(text) }); await rejects(call(deps, "host1", { prompt: "x", kind: "personal" }), "empty_completion"); assert.equal(quota(db, "host1"), 0, text);
   }
 });
-test("requests without a kind stay plain text", async () => { const { deps, fetch } = setup(); await call(deps, "host1", { prompt: "x" }); assert.equal(fetch.calls[0].body.output_config, undefined); });
+test("a request without a report kind is refused before any quota or upstream call", async () => {
+  for (const kind of [undefined, null]) {
+    const { deps, db, fetch } = setup(); await rejects(call(deps, "host1", { prompt: "x", kind }), "invalid_argument", /report kind/);
+    assert.equal(fetch.calls.length, 0); assert.equal(quota(db, "host1"), 0);
+  }
+});
 
 // Round 2: tests for mutants that survived Stryker (verify/evidence/round2/mutation-*.json).
 test("day keys are UTC calendar dates", () => { assert.equal(dayKey(NOW), "2026-10-29"); assert.equal(dayKey(Date.UTC(2026, 9, 29, 23, 59, 59)), "2026-10-29"); });
@@ -325,16 +331,16 @@ test("without AbortSignal (older runtimes) the request is sent without a signal"
 });
 
 test("the reply's model is reported when the API names one, else the requested model", async () => {
-  let r = setup({ fetch: okFetch("ok", { model: "claude-sonnet-5-5-20261001" }) });
+  let r = setup({ fetch: okFetch('{"performance_summary":"ok"}', { model: "claude-sonnet-5-5-20261001" }) });
   assert.equal((await call(r.deps, "host1", { prompt: "x" })).modelApplied, "claude-sonnet-5-5-20261001");
-  r = setup({ fetch: okFetch("ok", { model: undefined }) });
+  r = setup({ fetch: okFetch('{"performance_summary":"ok"}', { model: undefined }) });
   assert.equal((await call(r.deps, "host1", { prompt: "x" })).modelApplied, "claude-sonnet-5-5");
 });
 
-test("plain replies concatenate only text blocks, with no separator", async () => {
-  const content = [{ type: "text", text: "A" }, { type: "thinking", text: "hidden" }, { type: "text" }, { type: "text", text: "B" }];
+test("replies concatenate only text blocks, with no separator", async () => {
+  const content = [{ type: "text", text: '{"a":' }, { type: "thinking", text: "hidden" }, { type: "text" }, { type: "text", text: "1}" }];
   const { deps } = setup({ fetch: async () => ({ ok: true, status: 200, json: async () => ({ content, stop_reason: "end_turn" }) }) });
-  assert.equal((await call(deps, "host1", { prompt: "x" })).text, "AB");
+  assert.equal((await call(deps, "host1", { prompt: "x" })).text, '{"a":1}');
 });
 
 test("report replies are read from text blocks only", async () => {

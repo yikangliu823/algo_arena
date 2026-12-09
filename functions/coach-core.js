@@ -84,10 +84,9 @@ export async function sha256hex(s) {
 }
 
 /**
- * @param {*} data The page's request data: {prompt, tier?, sid?, kind?}.
+ * @param {*} data The page's request data: {prompt, kind, tier?, sid?}.
  * @param {!Object=} cfg
- * @return {{prompt: string, tier: string, sid: ?string, kind: ?string}} tier defaults to "default", sid and kind to
- *     null.
+ * @return {{prompt: string, tier: string, sid: ?string, kind: string}} tier defaults to "default", sid to null.
  * @throws {!CoachError} invalid_argument.
  */
 export function validateInput(data, cfg = DEFAULTS) {
@@ -98,8 +97,10 @@ export function validateInput(data, cfg = DEFAULTS) {
   if (!Object.prototype.hasOwnProperty.call(cfg.models, tier)) throw new CoachError("invalid_argument", `Unknown model tier "${tier}".`);
   const sid = data && data.sid != null ? data.sid : null;
   if (sid !== null && (typeof sid !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(sid))) throw new CoachError("invalid_argument", "The session id is not valid.");
-  const kind = data && data.kind != null ? data.kind : null;
-  if (kind !== null && !Object.prototype.hasOwnProperty.call(SCHEMAS, kind)) throw new CoachError("invalid_argument", `Unknown report kind "${kind}".`);
+  // Every call names a report kind, so the reply is always held to that kind's schema: without one the endpoint would
+  // relay any prompt to the model (requirement M-50, owner decision 2026-12-08).
+  const kind = data && data.kind;
+  if (!Object.prototype.hasOwnProperty.call(SCHEMAS, kind)) throw new CoachError("invalid_argument", kind == null ? "The request needs a report kind (personal or class)." : `Unknown report kind "${kind}".`);
   return { prompt, tier, sid, kind };
 }
 
@@ -157,7 +158,7 @@ export async function runCoach({ uid, data, deps, cfg = DEFAULTS }) {
 
   const model = cfg.models[tier];
   const body = { model, max_tokens: cfg.maxTokens, system: cfg.system, messages: [{ role: "user", content: prompt }] };
-  if (kind) body.output_config = { format: { type: "json_schema", schema: SCHEMAS[kind] } };
+  body.output_config = { format: { type: "json_schema", schema: SCHEMAS[kind] } };
   const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(cfg.timeoutMs) : undefined;
   let res, json;
   try {
@@ -180,8 +181,8 @@ export async function runCoach({ uid, data, deps, cfg = DEFAULTS }) {
   }
   const blocks = (json && json.content) || [];
   let text = blocks.filter((b) => b && b.type === "text").map((b) => b.text || "").join("");
-  // A refusal or a cut-off reply can break the schema, so report kinds must parse to a JSON object.
-  if (kind && !isJsonObject(text)) text = "";
+  // A refusal or a cut-off reply can break the schema, so the reply must parse to a JSON object.
+  if (!isJsonObject(text)) text = "";
   if (!text.trim()) { await deps.refundQuota(quota); throw new CoachError("empty_completion", "The AI service returned no text."); }
 
   const usage = (json && json.usage) || {};

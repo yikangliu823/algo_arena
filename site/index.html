@@ -122,6 +122,7 @@ td.wrap-cell{white-space:normal;min-width:240px}
 /* ---------- Stage (game screens) ---------- */
 .stage{background:var(--stage);color:var(--stage-ink);min-height:calc(100vh - 62px);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px}
 .stage .muted{color:var(--stage-muted)}
+.stage a{color:#B9D3FF;text-decoration:underline}
 .stage .btn{background:rgba(255,255,255,.12);color:var(--stage-ink)}
 .stage .btn.primary{background:#FFFFFF;color:var(--stage)}
 .stage .btn.ghost{background:transparent;border-color:rgba(255,255,255,.3)}
@@ -273,7 +274,7 @@ const APP = { version: "3.0.0-b2", personalPrompt: "coach-personal-v1", classPro
 const ARTIFACT_URL = location.origin + location.pathname; // route B: the page's own address (GitHub Pages)
 const DEFAULT_T = 10; // seconds to answer once answers open
 const DEFAULT_READ = 5; // seconds the question is visible, locked, before answers open
-const MAX_EVENTS = 400;
+const MAX_EVENTS = 1000;
 const MAX_CHANGES = 20; // answer changes per question; firestore.rules has the same cap
 
 /* ---------- small utilities ---------- */
@@ -365,7 +366,8 @@ function makeZip(files) {
   return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/zip" });
 }
 function csv(rows, cols) {
-  const q = (v) => { if (v == null) return ""; const s = typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const q = (v) => { if (v == null) return ""; let s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s) && !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   return [cols.join(","), ...rows.map((r) => cols.map((c) => q(r[c])).join(","))].join("\r\n") + "\r\n";
 }
 const safeName = (s) => String(s || "file").replace(/[^\w\- .()]+/g, "_").slice(0, 80);
@@ -429,8 +431,8 @@ function normQ(raw, idx) {
   const options = (o.options || o.choices || o.answers || []).map((x) => typeof x === "object" && x ? String(x.text ?? "") : String(x ?? ""));
   let correct = o.correct ?? o.answer ?? o.correctIndex ?? o.correct_answer;
   if (typeof correct === "string") { const L = correct.trim().toUpperCase(); if (/^[A-D]$/.test(L)) correct = L.charCodeAt(0) - 65; else if (/^\d$/.test(L)) correct = Number(L); else correct = options.indexOf(correct); }
-  let fb = o.optionFeedback || o.feedback || o.option_feedback || (Array.isArray(o.choices) ? o.choices.map((c) => c && c.feedback) : null) || [];
-  if (!Array.isArray(fb)) fb = [];
+  const optObj = (a) => (Array.isArray(a) && a.some((x) => x && typeof x === "object") ? a.map((x) => (x && typeof x === "object" ? x.feedback : "")) : null);
+  const fb = [o.optionFeedback, o.feedback, o.option_feedback, optObj(o.options), optObj(o.choices)].find(Array.isArray) || [];
   const refs = Array.isArray(o.references || o.refs) ? (o.references || o.refs).map((r) => typeof r === "string" ? (/^https?:/.test(r) ? { kind: "url", url: r, title: r } : { kind: "text", text: r, title: "Note" }) : { kind: r.kind || r.type || (r.url ? "url" : "text"), title: r.title || "", text: r.text || "", url: r.url || "", asset: r.asset || "", ctype: r.ctype || "" }) : [];
   const q = {
     id: String(o.id || o.question_id || "q" + rid(9)),
@@ -445,10 +447,13 @@ function normQ(raw, idx) {
     timeLimit: o.timeLimit != null && o.timeLimit !== "" ? Number(o.timeLimit) : null,
     source: String(o.source ?? ""), provenance: String(o.provenance ?? ""),
     chapter: o.chapter != null ? Number(o.chapter) : null,
+    goal: String(o.goal ?? ""), sourceLabel: String(o.label ?? o.source_label ?? o.id ?? o.question_id ?? ""),
     order: idx ?? 0,
   };
   return q;
 }
+/** Links in an imported or newly added question must use https (M-13); uploaded files and text notes have no URL. */
+function refErrors(q) { return (q.refs || []).flatMap((r, k) => (r.url && !r.asset && !/^https:\/\//i.test(r.url) ? [`reference ${k + 1} must be an https:// link`] : [])); }
 function validateQ(q) {
   const e = [];
   if (!q.prompt.trim() && !q.img) e.push("needs prompt text or an image");
@@ -499,20 +504,11 @@ function countUp(el, from, to, ms = 900) {
 }
 
 /* ---------- curated, verified learning-resource library (URLs never come from the model) ---------- */
-const CURATED = [
-  { id: "mit6006-l3", title: "MIT 6.006 (Spring 2020) Lecture 3: Sets and Sorting", url: "https://www.youtube.com/watch?v=oS9aPzUNG-s", tags: "sorting merge sort insertion sort selection sort divide and conquer sorted array set", verified: "2026-10-15 via MIT OCW lecture page" },
-  { id: "mit6006-l8", title: "MIT 6.006 (Spring 2020) Lecture 8: Binary Heaps", url: "https://www.youtube.com/watch?v=Xnpo1atN-Iw", tags: "heap heapsort priority queue max-heap min-heap heapify build-heap", verified: "2026-10-15 via MIT OCW lecture page" },
-  { id: "mit6006-l9", title: "MIT 6.006 (Spring 2020) Lecture 9: Breadth-First Search", url: "https://www.youtube.com/watch?v=oFVYVzlvk9c", tags: "graph bfs breadth-first search adjacency list shortest path unweighted graph representation", verified: "2026-10-15 via MIT OCW lecture page" },
-  { id: "mit6006-l13", title: "MIT 6.006 (Spring 2020) Lecture 13: Dijkstra", url: "https://www.youtube.com/watch?v=NSHizBK9JD8", tags: "dijkstra shortest path weighted graph relaxation priority queue single-source bellman-ford", verified: "2026-10-15 via MIT OCW lecture page" },
-  { id: "mit6006-l15", title: "MIT 6.006 (Spring 2020) Lecture 15: Dynamic Programming, Part 1", url: "https://www.youtube.com/watch?v=r4-cftqTcdI", tags: "dynamic programming memoization subproblem recurrence fibonacci dag optimal substructure", verified: "2026-10-15 via MIT OCW lecture page" },
-  { id: "mit6006-l16", title: "MIT 6.006 (Spring 2020) Lecture 16: Dynamic Programming, Part 2: LCS, LIS, Coins", url: "https://www.youtube.com/watch?v=KLBCUx1is2c", tags: "dynamic programming lcs longest common subsequence lis coin change subproblem parent pointers", verified: "2026-10-15 via MIT OCW lecture page" },
-  { id: "mit6006-l19", title: "MIT 6.006 (Spring 2020) Lecture 19: Complexity", url: "https://www.youtube.com/watch?v=JbafQJx1CIA", tags: "np-completeness np p reduction complexity np-hard decision problem intractability", verified: "2026-10-15 via MIT OCW lecture page" },
-];
 function isYouTube(url) { try { const u = new URL(url); return /(^|\.)youtube\.com$|(^|\.)youtu\.be$/.test(u.hostname); } catch { return false; } }
 function rankResources(lib, text, k = 6) {
   const toks = new Set(String(text).toLowerCase().split(/[^a-z0-9-]+/).filter((w) => w.length > 2));
-  return lib.map((r) => { const tg = r.tags.toLowerCase().split(/[^a-z0-9-]+/); let s = 0; for (const t of tg) if (toks.has(t)) s++; return { r, s }; })
-    .sort((a, b) => b.s - a.s).slice(0, k).map((x) => ({ ...x.r, score: x.s }));
+  return lib.map((r) => { const tg = String(r.tags || "").toLowerCase().split(/[^a-z0-9-]+/); let s = 0; for (const t of tg) if (toks.has(t)) s++; return { r, s }; })
+    .filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, k).map((x) => ({ ...x.r, score: x.s }));
 }
 
 /* ===================== state, capabilities, storage ===================== */
@@ -539,7 +535,7 @@ const P = {
   expo: () => `data/users/${S.uid}/profile/expo`,
   joined: () => `data/users/${S.uid}/profile/joined`,
   /** rep(h) holds sealed AI-report deliveries keyed by repId(sid, uid); pub(u) is the player's single public record, overwritten when they join another game. */
-  room: (h) => `rooms/${h}`, rep: (h) => `rooms/${h}/r`, pub: (u) => `pub/${u}`, answers: (h) => `rooms/${h}/answers`,
+  room: (h) => `rooms/${h}`, code: (c) => `codes/${c}`, member: (h, u) => `rooms/${h}/members/${u}`, mine: (h, u) => `rooms/${h}/me/${u}`, hostBoard: (h) => `rooms/${h}/priv/board`, rep: (h) => `rooms/${h}/r`, pub: (u) => `pub/${u}`, answers: (h) => `rooms/${h}/answers`,
   bank: "bank", bankMeta: "meta/bank", lib: "meta/lib",
 };
 const wq = new Map();
@@ -656,6 +652,10 @@ VIEWS.gate = (a) => {
 };
 ACT.signIn = async (btn) => { btn.disabled = true; try { await window.claude.signIn(); location.reload(); } catch (e) { btn.disabled = false; toast("Sign-in didn't finish: " + ((e && (e.code || e.message)) || e)); } };
 ACT.signOut = async () => { leaveLive(); await window.claude.signOut(); location.reload(); };
+const STUDY_INFO_URL = "https://docs.google.com/document/d/1QRinrzUdTy6GWB_7RnLM2zMooF_lh6soGCuvGA50sQk/edit?usp=sharing";
+/** Id of the scoring rule written to each new session; change it whenever the rule changes. */
+const SCORING_VERSION = "qhoot-score-v1";
+const AI_CAUTION = "AI advice can be wrong. You may ask course staff about feedback.";
 const NEU_DOMAIN = "@northeastern.edu";
 // husky.neu.edu is Northeastern's older domain, in the same Microsoft tenant; typing it in full is accepted.
 function neuAddress(raw) {
@@ -783,6 +783,7 @@ VIEWS.home = () => {
       <div class="row" style="margin-top:auto"><button class="btn primary big" data-act="tab" data-tab="sets">Choose a question set</button><button class="btn ghost" data-act="newSet">Create a set</button></div></div>
     <div class="tile join"><h2>Join a game</h2><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(joinPrefill())}"></label>
       <label class="check"><input type="checkbox" id="consent"><span>I understand the host of this game will see my answers, response times, and an AI-generated learning report for this session.</span></label>
+      <p class="small muted" style="margin:0"><a href="${STUDY_INFO_URL}" target="_blank" rel="noopener noreferrer">Study information</a> (opens in a new tab)</p>
       <button class="btn primary big" data-act="join">Join game</button></div>
   </section>
   <div class="tabs" role="tablist">${[["sets", "My question sets"], ["bank", "Built-in bank"], ["sessions", "Hosted sessions"], ["reports", "My live reports"], ["lib", "Learning resources"]].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join("")}</div>
@@ -804,7 +805,7 @@ function homeSessions() {
   if (!S.sessions) return `<p class="muted">Loading…</p>`;
   if (!S.sessions.length) return `<div class="empty"><h3>No hosted sessions yet</h3><p>Sessions you host appear here with their dashboards, research exports, and AI learning reports.</p></div>`;
   return `<div class="row" style="margin-bottom:14px"><button class="btn ghost" data-act="exportAll" data-fmt="json">Export all sessions (JSON)</button><button class="btn ghost" data-act="exportAll" data-fmt="csv">Export all sessions (CSV)</button><span class="muted small">Exports use pseudonymous participant IDs by default.</span></div>
-  <div class="list">${S.sessions.map((s) => `<div class="item"><div class="grow"><div class="t">${esc(s.setTitle || "Session")}</div><div class="muted small">Room ${esc(s.code)}, ${fmtDate(s.createdAt)}, ${s.participantCount || 0} participants, ${s.endAt ? "finished" : "in progress"}</div></div>
+  <div class="list">${S.sessions.map((s) => `<div class="item"><div class="grow"><div class="t">${esc(s.setTitle || "Session")}</div><div class="muted small">Room ${esc(s.code)}, ${fmtDate(s.createdAt)}, ${s.participantCount || 0} participants, ${s.endAt ? "finished" : "in progress"}${s.rehearsal ? ", rehearsal" : ""}</div></div>
   <button class="btn sm primary" data-act="openSession" data-id="${s._id}">Open dashboard</button></div>`).join("")}</div>`;
 }
 function homeReports() {
@@ -812,23 +813,70 @@ function homeReports() {
   if (!S.joined.length) return `<div class="empty"><h3>No live reports yet</h3><p>After you finish a live game, your answer review and AI learning report appear here.</p></div>`;
   return `<div class="list">${S.joined.map((j) => `<div class="item"><div class="grow"><div class="t">${esc(j.title || "Live game")}</div><div class="muted small">Room ${esc(j.code)}, hosted by ${esc(j.hostName || "host")}, ${fmtDate(j.at)}</div></div><button class="btn sm ghost" data-act="myReview" data-sid="${esc(j.sid)}">Review answers</button><button class="btn sm primary" data-act="myReport" data-host="${esc(j.host)}" data-sid="${esc(j.sid)}">View report</button></div>`).join("")}</div>`;
 }
-function libItems() { return [...CURATED, ...((S.lib && S.lib.items) || [])]; }
+function libItems() { return ((S.lib && S.lib.items) || []).filter((r) => r && r.id && /^https:\/\//.test(r.url || "")); }
 function homeLib() {
   const items = libItems();
-  return `<p class="muted">AI learning reports may only recommend videos from this curated library, so every link is one a person checked. ${S.isAdmin ? "As an editor you can add YouTube videos." : "Editors of this artifact can add videos."}</p>
-  ${S.isAdmin ? `<div class="panel" style="margin-bottom:16px"><h3>Add a video</h3><div class="fgrid"><label class="f">Title<input id="lt"></label><label class="f">YouTube URL<input id="lu" type="url" placeholder="https://www.youtube.com/watch?v=…"></label><label class="f">Topic keywords<span class="hint">Used to match videos to questions</span><input id="lk" placeholder="dynamic programming, knapsack"></label></div><div class="row" style="margin-top:10px"><label class="check"><input type="checkbox" id="lv"> I opened this link and confirmed it plays the right video</label><button class="btn primary" data-act="libAdd">Add to library</button></div></div>` : ""}
-  <div class="table-wrap"><table><thead><tr><th>Video</th><th>Keywords</th><th>Verified</th>${S.isAdmin ? "<th></th>" : ""}</tr></thead><tbody>
-  ${items.map((r) => `<tr><td class="wrap-cell"><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></td><td class="wrap-cell small">${esc(r.tags)}</td><td class="small">${esc(r.verified || "")}</td>${S.isAdmin ? `<td>${CURATED.some((c) => c.id === r.id) ? '<span class="muted small">Built in</span>' : `<button class="btn sm danger" data-act="libDel" data-id="${esc(r.id)}">Remove</button>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>`;
+  return `<p class="muted">AI learning reports may only recommend resources from this curated library, so every link is one a person checked. ${S.isAdmin ? "As an editor you can add YouTube videos one at a time or load a whole library file." : "Editors of this artifact can add resources."}</p>${libInfo()}
+  ${S.isAdmin ? `<div class="panel" style="margin-bottom:16px"><h3>Add a video</h3><div class="fgrid"><label class="f">Title<input id="lt"></label><label class="f">YouTube URL<input id="lu" type="url" placeholder="https://www.youtube.com/watch?v=…"></label><label class="f">Topic keywords<span class="hint">Used to match videos to questions</span><input id="lk" placeholder="dynamic programming, knapsack"></label></div><div class="row" style="margin-top:10px"><label class="check"><input type="checkbox" id="lv"> I opened this link and confirmed it plays the right video</label><button class="btn primary" data-act="libAdd">Add to library</button></div></div>
+  <div class="panel" style="margin-bottom:16px"><h3>Load a library file</h3><p class="muted small">Replaces the whole library with the items in a JSON file: a list of items, or {"version": "...", "items": [...]}. Each item needs an id, a title, an https:// url and tags (topic keywords); kind (video, web or pdf) and verified are optional, and other fields are ignored. A file with any invalid item is refused as a whole.</p><label class="btn">Choose .json file<input type="file" accept=".json,application/json" class="hide" data-up="lib"></label></div>` : ""}
+  <div class="table-wrap"><table><thead><tr><th>Resource</th><th>Keywords</th><th>Verified</th>${S.isAdmin ? "<th></th>" : ""}</tr></thead><tbody>
+  ${items.map((r) => `<tr><td class="wrap-cell"><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>${r.kind && r.kind !== "video" ? ` <span class="muted small">(${r.kind === "pdf" ? "PDF" : "web page"})</span>` : ""}</td><td class="wrap-cell small">${esc(r.tags)}</td><td class="small">${esc(r.verified || "")}</td>${S.isAdmin ? `<td><button class="btn sm danger" data-act="libDel" data-id="${esc(r.id)}">Remove</button></td>` : ""}</tr>`).join("")}</tbody></table></div>`;
+}
+/**
+ * Validates a resource library file: a list of items, or an object with version and items.
+ *
+ * @param {string} text The file's text.
+ * @return {{items: !Array<!Object>, version: string}}
+ * @throws {!Error} naming the first invalid item; nothing is dropped silently.
+ */
+function parseLibFile(text) {
+  let d; try { d = JSON.parse(text); } catch { throw new Error("the file is not valid JSON"); }
+  const list = Array.isArray(d) ? d : d && Array.isArray(d.items) ? d.items : null;
+  if (!list) throw new Error("expected a list of items or an object with an items list");
+  if (!list.length) throw new Error("the file has no items");
+  if (list.length > 1000) throw new Error("the file has more than 1000 items");
+  const seen = new Set(); const items = [];
+  list.forEach((r, i) => {
+    const at = `item ${i + 1}`;
+    if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error(`${at} is not an object`);
+    const id = String(r.id ?? "").trim(), title = String(r.title ?? "").trim(), url = String(r.url ?? "").trim();
+    const tags = (Array.isArray(r.tags) ? r.tags.join(" ") : String(r.tags ?? "")).replace(/,/g, " ").replace(/\s+/g, " ").trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(id)) throw new Error(`${at} needs an id of letters, digits, dots, dashes or underscores`);
+    if (seen.has(id)) throw new Error(`${at} repeats the id ${id}`);
+    seen.add(id);
+    if (!title || title.length > 300) throw new Error(`${at} (${id}) needs a title of at most 300 characters`);
+    let u = null; try { u = new URL(url); } catch { u = null; }
+    if (!u || u.protocol !== "https:" || url.length > 2000) throw new Error(`${at} (${id}) needs an https:// url`);
+    if (!tags) throw new Error(`${at} (${id}) needs tags (topic keywords)`);
+    const kind = r.kind == null || r.kind === "" ? (isYouTube(url) ? "video" : /\.pdf$/i.test(u.pathname) ? "pdf" : "web") : String(r.kind);
+    if (!["video", "web", "pdf"].includes(kind)) throw new Error(`${at} (${id}) has kind ${kind}; use video, web or pdf`);
+    items.push({ id, title, url, tags, kind, verified: String(r.verified ?? "").slice(0, 200) });
+  });
+  return { items, version: Array.isArray(d) ? "" : String(d.version ?? "").slice(0, 100) };
+}
+/** Fingerprint of the library's items, stored with the library so a report's candidates can be traced to one version. */
+async function libHash(items) { return (await sha256hex(JSON.stringify(items.map((r) => [r.id, r.title, r.url, r.tags, r.kind || ""])))).slice(0, 16); }
+async function libFile(f) {
+  if (!S.isAdmin) return toast("Only editors can load a library.");
+  let parsed; try { parsed = parseLibFile(await f.text()); } catch (e) { return toast(`Library not loaded: ${e.message}.`, 8000); }
+  const n = ((S.lib && S.lib.items) || []).length;
+  if (!(await askConfirm(`Replace the ${n} item${n === 1 ? "" : "s"} in the library with the ${parsed.items.length} in ${f.name}? AI reports written after this recommend only from the new library.`, "Replace library", true))) return;
+  const doc = { items: parsed.items, version: parsed.version, source: f.name.slice(0, 200), hash: await libHash(parsed.items), loadedAt: now(), updatedAt: now() };
+  await dset(P.lib, doc); S.lib = doc; toast(`Library loaded: ${parsed.items.length} items.`); rerender();
+}
+function libInfo() {
+  const L = S.lib; if (!L || !(L.items || []).length) return "";
+  return `<p class="small muted">${L.version ? "Library version " + esc(L.version) + ", " : ""}${L.items.length} item${L.items.length === 1 ? "" : "s"}${L.hash ? ", fingerprint " + esc(L.hash) : ""}${L.loadedAt ? ", loaded from " + esc(L.source || "a file") + " on " + fmtDate(L.loadedAt) : ""}.</p>`;
 }
 ACT.libAdd = async () => {
   const title = $("#lt").value.trim(), url = $("#lu").value.trim(), tags = $("#lk").value.trim();
   if (!title || !url || !tags) return toast("Fill in the title, URL, and keywords.");
   if (!isYouTube(url)) return toast("Only YouTube links can be added.");
   if (!$("#lv").checked) return toast("Confirm that you checked the link first.");
-  const items = clone((S.lib && S.lib.items) || []); items.push({ id: "u" + rid(8), title, url, tags: tags.replace(/,/g, " "), verified: new Date().toISOString().slice(0, 10) + " by an editor" });
-  const doc = { items, updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; toast("Added to the library."); rerender();
+  const items = clone((S.lib && S.lib.items) || []); items.push({ id: "u" + rid(8), title, url, tags: tags.replace(/,/g, " "), kind: "video", verified: new Date().toISOString().slice(0, 10) + " by an editor" });
+  const doc = { ...(S.lib || {}), items, hash: await libHash(items), updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; toast("Added to the library."); rerender();
 };
-ACT.libDel = async (el) => { const items = clone((S.lib && S.lib.items) || []).filter((x) => x.id !== el.dataset.id); const doc = { items, updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; rerender(); };
+ACT.libDel = async (el) => { const items = clone((S.lib && S.lib.items) || []).filter((x) => x.id !== el.dataset.id); const doc = { ...(S.lib || {}), items, hash: await libHash(items), updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; rerender(); };
 
 /* ===================== question sets ===================== */
 async function loadSet(id) {
@@ -943,13 +991,14 @@ ACT.saveQ = async () => {
 ACT.qImgDel = () => { readQForm(); S.qdraft.img = ""; rerender(); };
 ACT.refDel = (el) => { readQForm(); S.qdraft.refs.splice(Number(el.dataset.k), 1); rerender(); };
 ACT.refText = async () => { readQForm(); const v = await askText("Add a note", [{ id: "text", label: "Note text", multiline: true }], "Add note", (x) => String(x.text || "").trim() ? null : "Write the note first."); if (!v) return; S.qdraft.refs.push({ kind: "text", title: "Note", text: v.text.trim() }); rerender(); };
-ACT.refUrl = async () => { readQForm(); const v = await askText("Add a link", [{ id: "url", label: "Link URL", type: "url", placeholder: "https://…" }, { id: "title", label: "Link title (optional)" }], "Add link", (x) => /^https?:\/\//i.test(String(x.url || "").trim()) ? null : "Links must start with http:// or https://"); if (!v) return; const u = v.url.trim(); S.qdraft.refs.push({ kind: "url", url: u, title: String(v.title || "").trim() || u }); rerender(); };
+ACT.refUrl = async () => { readQForm(); const v = await askText("Add a link", [{ id: "url", label: "Link URL", type: "url", placeholder: "https://…" }, { id: "title", label: "Link title (optional)" }], "Add link", (x) => /^https:\/\//i.test(String(x.url || "").trim()) ? null : "Links must start with https://"); if (!v) return; const u = v.url.trim(); S.qdraft.refs.push({ kind: "url", url: u, title: String(v.title || "").trim() || u }); rerender(); };
 const TEXT_TYPES = { md: "text/markdown", txt: "text/plain", csv: "text/csv", json: "application/json" };
 document.addEventListener("change", async (e) => {
   const inp = e.target.closest("input[type=file][data-up]"); if (!inp || !inp.files || !inp.files[0]) return;
   const f = inp.files[0]; const kind = inp.dataset.up;
   if (kind === "bank") return bankFile(f);
   if (kind === "json") return jsonFile(f);
+  if (kind === "lib") return libFile(f);
   if (!C.assets) return toast("Uploads aren't available in this view.");
   readQForm();
   try {
@@ -993,7 +1042,7 @@ ACT.impCheck = (fromFile) => {
   let arr; try { arr = JSON.parse(S.importText); } catch (e) { S.importReport = { ok: [], bad: [], fatal: "That isn't valid JSON: " + e.message }; return rerender(); }
   if (!Array.isArray(arr)) arr = arr && Array.isArray(arr.questions) ? arr.questions : null;
   if (!arr) { S.importReport = { ok: [], bad: [], fatal: "Expected a JSON array of questions." }; return rerender(); }
-  const ok = [], bad = []; arr.forEach((o, i) => { const q = normQ(o, i); q.id = "q" + rid(9); const e = validateQ(q); e.length ? bad.push({ i, e }) : ok.push(q); });
+  const ok = [], bad = []; arr.forEach((o, i) => { const q = normQ(o, i); q.id = "q" + rid(9); const e = [...validateQ(q), ...refErrors(q)]; e.length ? bad.push({ i, e }) : ok.push(q); });
   S.importReport = { ok, bad }; rerender();
 };
 ACT.impGo = async () => {
@@ -1066,7 +1115,7 @@ async function bankFile(f) {
     if (!Array.isArray(arr)) throw new Error("Expected an array of questions.");
   } catch (e) { fatal = e.message; }
   const ok = [], bad = [];
-  if (arr) arr.forEach((o, i) => { const q = normQ(o, i); q.id = "b" + String(i + 1).padStart(4, "0"); const e = validateQ(q); e.length ? bad.push({ i, e }) : ok.push(q); });
+  if (arr) arr.forEach((o, i) => { const q = normQ(o, i); q.id = "b" + String(i + 1).padStart(4, "0"); const e = [...validateQ(q), ...refErrors(q)]; e.length ? bad.push({ i, e }) : ok.push(q); });
   S.bankPreview = { ok, bad, fatal, file: f.name }; rerender();
 }
 ACT.bankCancel = () => { S.bankPreview = null; rerender(); };
@@ -1174,6 +1223,7 @@ function refsHtml(refs, q, phase = "live", sid = "") {
     if (r.kind === "text") return `<div class="ref"><b>${esc(r.title || "Note")}</b><div style="white-space:pre-wrap">${esc(r.text)}</div></div>`;
     if (r.kind === "image") return `<div class="ref"><b>${esc(r.title || "Image")}</b><img src="${esc(src)}" alt="${esc(r.title || "Reference image")}"></div>`;
     if (r.kind === "video") return `<div class="ref"><b>${esc(r.title || "Video")}</b><video controls preload="metadata" src="${esc(src)}" data-vref="${k}" ${tag}></video></div>`;
+    if (!r.asset && !/^https?:\/\//i.test(src || "")) return `<div class="ref"><b>${esc(r.title || "Reference")}</b>: ${esc(src || "")}</div>`;
     return `<div class="ref"><b>${esc(r.kind === "pdf" ? "PDF" : r.kind === "doc" ? "Document" : "Link")}</b>: <a href="${esc(src)}" target="_blank" rel="noopener noreferrer" ${open}>${esc(r.title || src)}</a></div>`;
   }).join("")}</div>`;
 }
@@ -1346,6 +1396,7 @@ VIEWS.launch = () => {
   <h1 style="margin-top:14px">Host "${esc(s.meta.title)}"</h1><p class="muted">${s.qs.length} questions${setMeta(s.meta) ? ", " + setMeta(s.meta) : ""}.</p>
   <div class="panel stack"><label class="f">Answer time per question, in seconds<span class="hint">${per ? per + (per > 1 ? " questions have their" : " question has its") + " own time limit, which takes priority." : "Applies to every question in this set."}</span><input id="l_t" type="number" min="5" max="300" value="${DEFAULT_T}" style="max-width:160px"></label>
   <label class="f">Reading time before answers open, in seconds<span class="hint">Everyone sees the question and its options first. Answering unlocks when this countdown ends, and response time and points count from that moment. Enter 0 to open answers right away.</span><input id="l_r" type="number" min="0" max="60" value="${DEFAULT_READ}" style="max-width:160px"></label>
+  <label class="check"><input type="checkbox" id="l_reh"><span>Rehearsal or test session. Exports mark it so it can be left out of study data.</span></label>
   <div class="notice small"><b>Scoring</b><div style="overflow-x:auto;margin:8px 0 2px"><div style="display:inline-grid;grid-template-columns:auto 10px auto;column-gap:8px;font-size:1.15rem;white-space:nowrap"><span style="align-self:center">score =</span><svg class="score-brace" viewBox="0 0 12 100" preserveAspectRatio="none" style="display:block;width:10px;height:100%" aria-hidden="true"><path d="M10 1 C5 1 6 8 6 18 L6 40 C6 46 4 50 1 50 C4 50 6 54 6 60 L6 82 C6 92 5 99 10 99" fill="none" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg><div class="score-cases" style="display:grid;grid-template-columns:max-content max-content;grid-template-rows:1fr 1fr;align-items:center;column-gap:28px;row-gap:1.5em;padding:4px 0"><span>500 + 500 * (1 &#x2212; <i>t</i>/<i>T</i>)</span><span class="muted">if correct</span><span>0</span><span class="muted">if wrong or no answer</span></div></div></div><div class="muted score-params" style="font-size:.78rem;margin-top:3em"><i>t</i>: seconds from answers opening to your final choice. <i>T</i>: answer time per question. The score is rounded to a whole number.</div></div>
   <div class="row"><button class="btn primary big" data-act="createRoom">Create room</button></div></div></div></main>`;
 };
@@ -1357,10 +1408,11 @@ ACT.createRoom = async (btn) => {
   btn.disabled = true;
   const set = S.launchSet; const T = clamp(Math.round(Number($("#l_t").value) || DEFAULT_T), 5, 300);
   const rIn = String($("#l_r").value ?? "").trim(); const R = clamp(Math.round(rIn === "" || !Number.isFinite(Number(rIn)) ? DEFAULT_READ : Number(rIn)), 0, 60);
-  const prev = await dget(P.room(S.uid));
+  const rehearsal = !!($("#l_reh") && $("#l_reh").checked);
+  const prev = await hostRoomGet();
   if (prev && prev.status !== "ended") { if (!(await askConfirm(`Your previous game (room ${prev.code}) is still open. End it and start this one?`, "End it and start"))) { btn.disabled = false; return; } await finishSession(prev, true); }
   let code = "";
-  for (let k = 0; k < 6; k++) { code = roomCode(); const clash = await dlist("rooms", (q) => q.where("code", "==", code)); if (!clash.some((r) => r.status !== "ended")) break; }
+  for (let k = 0; k < 6; k++) { code = roomCode(); const c = await dget(P.code(code)); if (!c || c.hostId === S.uid) break; }
   const sid = "S" + Date.now().toString(36) + rid(4);
   const kp = await genKeyPair();
   await dset(`${P.keys()}/${sid}`, { priv: kp.priv, pub: kp.pub, at: now() });
@@ -1371,18 +1423,18 @@ ACT.createRoom = async (btn) => {
   if (!S.profile.salt) { S.profile.salt = rid(24); await dset(P.profile(), S.profile); }
   const meta = { sid, mode: "live", code, hostId: S.uid, setId: set.id, setTitle: set.meta.title, setMeta: { course: set.meta.course, week: set.meta.week, topic: set.meta.topic },
     qids: qs.map((q) => q.id), qkeys: qs.map((q) => q.qkey), nQ: qs.length, chunks: Math.ceil(qs.length / 40), createdAt: now(), startAt: null, endAt: null,
-    timer: { defaultT: T, perQuestion: qs.map((q) => q.timeLimit || null), readS: R }, contentHash, scoring: { formula: "500 + 500 * (1 - t/T), t measured from when answers open, clamped to [0, T]", correctRange: [500, 1000], incorrectOrTimeout: 0, streakAffectsScore: false, oneScoredSubmissionPerQuestion: true },
-    appVersion: APP.version, participantCount: 0, hostEvents: [{ t: "room_created", at: now() }] };
+    timer: { defaultT: T, perQuestion: qs.map((q) => q.timeLimit || null), readS: R }, contentHash, scoring: { version: SCORING_VERSION, formula: "500 + 500 * (1 - t/T), t measured from when answers open, clamped to [0, T]", correctRange: [500, 1000], incorrectOrTimeout: 0, streakAffectsScore: false, oneScoredSubmissionPerQuestion: true },
+    appVersion: APP.version, rehearsal, participantCount: 0, hostEvents: [{ t: "room_created", at: now() }] };
   await dset(`${P.sessions()}/${sid}`, meta);
   const room = { sid, code, hostId: S.uid, hostName: S.profile.displayName, setTitle: set.meta.title, status: "lobby", qIndex: -1, total: qs.length, defaultT: T, readS: R, pubKey: kp.pub,
     createdAt: now(), q: null, shownAt: null, openAt: null, deadline: null, closed: null, reveal: null, board: {}, boardAsOf: -1, hostTakeovers: [], v: 1 };
-  await dset(P.room(S.uid), room);
+  await roomPut(room); await dset(P.code(code), { hostId: S.uid, sid, at: now() });
   S.host = { sid, qs, priv: kp.priv, room, meta, players: new Map(), dec: {}, observed: {}, expo: {}, showDash: false };
   await startHost(); go("host");
 };
 async function startHost() {
   const H = S.host; H.unsubs = [];
-  H.unsubs.push(DB.doc(P.room(S.uid)).onSnapshot((s) => { const d = s.exists ? s.data() : null; if (!d || d.sid !== H.sid) return; if (!H.pendingWrite) H.room = d; hostChanged(); }, (e) => console.warn(e)));
+  H.unsubs.push(DB.doc(P.room(S.uid)).onSnapshot((s) => { const d = s.exists ? s.data() : null; if (!d || d.sid !== H.sid) return; if (!H.pendingWrite) H.room = { ...d, board: H.room.board }; hostChanged(); }, (e) => console.warn(e)));
   H.unsubs.push(DB.collection(P.answers(S.uid)).where("sid", "==", H.sid).onSnapshot((qs) => {
     const ans = {}, hist = {}; for (const d of qs.docs) { const a = d.data(); const n = a.n || 0; (hist[a.uid + ":" + a.q] = hist[a.uid + ":" + a.q] || [])[n] = a; const m = (ans[a.uid] = ans[a.uid] || {}); if (!m[a.q] || n > (m[a.q].n || 0)) m[a.q] = a; } H.ans = ans; H.hist = hist; // the highest n is the answer that counts
     const t = now(); for (const [uid, m] of Object.entries(ans)) for (const k of Object.keys(m)) { const key = uid + ":" + k; if (!H.observed[key]) H.observed[key] = t; }
@@ -1422,12 +1474,32 @@ function hostTick() {
     if (!H.closing && remain < -600) { H.closing = true; closeQuestion("time_up").finally(() => { H.closing = false; }); }
   }
 }
+async function roomPut(full) {
+  const { board, ...shared } = full;
+  if (board) await dset(P.hostBoard(S.uid), { sid: full.sid, board, boardAsOf: full.boardAsOf ?? -1 });
+  await dset(P.room(S.uid), shared);
+}
+/** The host's room with its private board merged back in. */
+async function hostRoomGet() {
+  const r = await dget(P.room(S.uid)); if (!r) return r;
+  const b = await dget(P.hostBoard(S.uid));
+  return { ...r, board: b && b.sid === r.sid ? b.board : {} };
+}
+async function putPlayerScores(sid, board, asOf) {
+  const rows = rankList(board, hostName);
+  await Promise.all(rows.map((x) => dset(P.mine(S.uid, x.uid), { sid, asOf, b: board[x.uid], rank: x.rank, n: rows.length })));
+}
 /** The local copy replaces server-time sentinels with hostNowEst() until the re-read returns the real server values. */
 async function hostWrite(patch) {
   const H = S.host; const full = { ...H.room, ...patch, v: (H.room.v || 0) + 1 };
   const local = {}; for (const [k, v] of Object.entries(full)) local[k] = DB.isServerTime && DB.isServerTime(v) ? hostNowEst() : v;
   H.room = local; H.pendingWrite = true;
-  try { await dset(P.room(S.uid), full); const fresh = await dget(P.room(S.uid)); if (fresh && fresh.v === full.v) H.room = fresh; } finally { H.pendingWrite = false; }
+  const { board, ...shared } = full;
+  try {
+    // Scores before the room: a player who sees the reveal can already read their own result.
+    if ("board" in patch) { await dset(P.hostBoard(S.uid), { sid: full.sid, board, boardAsOf: full.boardAsOf }); await putPlayerScores(full.sid, board, full.boardAsOf); }
+    await dset(P.room(S.uid), shared); const fresh = await dget(P.room(S.uid)); if (fresh && fresh.v === full.v) H.room = { ...fresh, board };
+  } finally { H.pendingWrite = false; }
   nudge(); rerender();
 }
 async function hostEvent(t, extra = {}) { const H = S.host; H.meta.hostEvents = [...(H.meta.hostEvents || []), { t, at: now(), ...extra }].slice(-MAX_EVENTS); await dupd(`${P.sessions()}/${H.sid}`, { hostEvents: H.meta.hostEvents }).catch(() => {}); }
@@ -1513,16 +1585,21 @@ ACT.hReveal = async (btn) => {
   AUDIO.reveal(); setTimeout(() => AUDIO.board(), 700);
   hostEvent("correct_revealed", { q: i });
 };
-ACT.hNext = async () => { const H = S.host; const i = H.room.qIndex + 1; if (i < H.qs.length) await showQuestion(i); else await ACT.hEnd(null, true); };
+ACT.hNext = async () => { const H = S.host; if (H.advancing) return; H.advancing = true;
+  try { const i = H.room.qIndex + 1; if (i < H.qs.length) await showQuestion(i); else await ACT.hEnd(null, true); } finally { H.advancing = false; } };
 ACT.hEnd = async (el, natural) => {
-  const H = S.host; if (natural !== true && !(await askConfirm("End the game now for everyone? Questions not yet played are skipped.", "End game", true))) return; // the click handler passes the event as the 2nd argument, so only a literal true means "ended by finishing the last question"
+  const H = S.host; if (natural !== true && !(await askConfirm("End the game now for everyone? The current question is revealed and scored first; questions not yet played are skipped.", "End game", true))) return; // the click handler passes the event as the 2nd argument, so only a literal true means "ended by finishing the last question"
+  if (natural !== true) {
+    const q = H.room.qIndex; if (q >= 0 && (H.room.status === "question" || H.room.status === "closed")) await ACT.hReveal(null);
+    hostEvent("ended_early", { q, played: H.room.boardAsOf + 1, of: H.qs.length });
+  }
   await finishSession(H.room, false);
 };
 ACT.hDash = () => { S.host.showDash = !S.host.showDash; rerender(); };
 async function finishSession(room, silent) {
   const sid = room.sid; const isCur = S.host && S.host.sid === sid;
   const endedAt = now();
-  await dset(P.room(S.uid), { ...clone(room), status: "ended", endedAt, v: (room.v || 0) + 1 });
+  await roomPut({ ...clone(room), status: "ended", endedAt, v: (room.v || 0) + 1 }); ddel(P.code(room.code)).catch(() => {});
   if (isCur) { S.host.room = { ...S.host.room, status: "ended", endedAt }; nudge(); }
   const players = isCur ? S.host.players : new Map((await dlist("pub", (q) => q.where("sid", "==", sid).where("host", "==", S.uid))).map((p) => [p._id, p]));
   const meta = (await dget(`${P.sessions()}/${sid}`)) || {};
@@ -1530,17 +1607,18 @@ async function finishSession(room, silent) {
   for (const [uid, p] of players) {
     const pid = "P-" + (await sha256hex(salt + ":" + uid)).slice(0, 12);
     parts.push({ uid, pid, name: p.name || "", joinedAt: p.joinedAt || null, consentAt: p.consentAt || null, pubKey: p.pubKey || null });
-    for (const e of p.events || []) pevents.push({ pid, ...e });
+    pevents.push({ pid, events: p.events || [] });
     for (const t of p.takeovers || []) takeovers.push({ pid, ...t });
   }
-  await dupd(`${P.sessions()}/${sid}`, { endAt: endedAt, participantCount: parts.length, participants: parts, participantEvents: pevents.slice(-4000), takeovers, finalBoard: room.board || {}, playedThrough: room.qIndex, hostEvents: [...(meta.hostEvents || []), { t: "session_completed", at: endedAt }].slice(-MAX_EVENTS), hostTakeovers: room.hostTakeovers || [] });
+  await dupd(`${P.sessions()}/${sid}`, { endAt: endedAt, participantCount: parts.length, participants: parts, eventsStore: "per-participant", takeovers, finalBoard: room.board || {}, playedThrough: room.qIndex, hostEvents: [...(meta.hostEvents || []), { t: "session_completed", at: endedAt }].slice(-MAX_EVENTS), hostTakeovers: room.hostTakeovers || [] });
+  await Promise.all(pevents.map((x) => dset(`${P.sessions()}/${sid}/events/${x.pid}`, { pid: x.pid, sid, events: x.events, late: [] })));
   if (isCur) { rerender(); AUDIO.board(); }
   if (!silent) startAiForSession(sid).catch((e) => console.warn("AI generation", e));
 }
 async function autoResume() {
   S.resumeRoom = null; S.resumePlay = null;
   try {
-    const r = await dget(P.room(S.uid));
+    const r = await hostRoomGet();
     if (r && r.status !== "ended" && now() - (r.createdAt || 0) < 12 * 3600e3) { S.resumeRoom = r; if (S.tookOverFrom) { await resumeHost(r); return; } }
     const p = await dget(P.pub(S.uid));
     if (p && p.sid && p.host) { const pr = await dget(P.room(p.host)); if (pr && pr.sid === p.sid && pr.status !== "ended") { S.resumePlay = pr; if (S.tookOverFrom) { await enterRoom(pr); return; } } }
@@ -1554,7 +1632,7 @@ async function resumeHost(r) {
   if (!meta || !keys) return toast("This game's records are missing, so it can't be resumed.");
   const qs = []; for (let k = 0; k < (meta.chunks || 1); k++) { const c = await dget(`${P.sContent(r.sid)}/c${k}`); if (c) qs.push(...c.qs); }
   S.host = { sid: r.sid, qs, priv: keys.priv, room: clone(r), meta: clone(meta), players: new Map(), dec: {}, observed: {}, expo: {}, showDash: false };
-  if (S.tookOverFrom) { const ht = [...(r.hostTakeovers || []), { at: now(), q: r.qIndex, from: S.tookOverFrom.from }]; S.tookOverFrom = null; S.host.room.hostTakeovers = ht; await dset(P.room(S.uid), { ...S.host.room, v: (r.v || 0) + 1 }); hostEvent("device_takeover", { q: r.qIndex }); }
+  if (S.tookOverFrom) { const ht = [...(r.hostTakeovers || []), { at: now(), q: r.qIndex, from: S.tookOverFrom.from }]; S.tookOverFrom = null; S.host.room.hostTakeovers = ht; await roomPut({ ...S.host.room, v: (r.v || 0) + 1 }); hostEvent("device_takeover", { q: r.qIndex }); }
   S.resumeRoom = null; await startHost(); go("host");
 }
 function hostName(uid) { const p = S.host.players.get(uid); return (p && p.name) || "Player"; }
@@ -1572,8 +1650,8 @@ function hostDash() {
   return `<div class="dash"><div class="panel"><h3>Live dashboard</h3><div class="kv">
     <div><b>${i + 1} / ${r.total}</b><small>Question</small></div><div><b>${n}</b><small>Participants</small></div>
     <div><b>${ans.length} (${pct(ans.length, n)})</b><small>Answered this question</small></div>
-    <div><b>${rv ? pct(rv.stats.correct, n) : "After reveal"}</b><small>First-attempt accuracy, this question</small></div>
-    <div><b>${pct(totC, totN)}</b><small>First-attempt accuracy, all revealed</small></div>
+    <div><b>${rv ? pct(rv.stats.correct, n) : "After reveal"}</b><small>Final-answer accuracy, this question${rv ? `: ${rv.stats.correct} of ${n} players` : ""}</small></div>
+    <div><b>${pct(totC, totN)}</b><small>Final-answer accuracy, all revealed: ${totC} of ${totN} answers</small></div>
     <div><b>${fmtS(median(rts))}</b><small>Median response</small></div><div><b>${fmtS(rts.length ? Math.min(...rts) : null)} / ${fmtS(rts.length ? Math.max(...rts) : null)}</b><small>Fastest / slowest</small></div></div>
     ${dist ? `<h3 style="margin-top:16px">Answer distribution</h3><p class="small muted">${LETTERS.map((L, k) => `${L}: ${dist[k]}`).join(", ")}${rv ? `; correct is ${LETTERS[rv.correct]}` : ""}</p>` : ""}
     <h3 style="margin-top:16px">Participants</h3><div class="table-wrap"><table><thead><tr><th>Name</th><th class="num">Score</th><th class="num">Correct</th><th class="num">Streak</th><th>This question</th><th>Device</th></tr></thead><tbody>
@@ -1637,12 +1715,20 @@ ACT.join = async (btn) => {
   if (!$("#consent").checked) return toast("Check the box to confirm you understand what the host will see.");
   btn.disabled = true;
   try {
-    const rooms = (await dlist("rooms", (q) => q.where("code", "==", code))).filter((r) => r.status !== "ended").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    if (!rooms.length) { btn.disabled = false; return toast(`No open game uses code ${code}. Check the code on the screen.`); }
-    if (rooms[0].hostId === S.uid) { btn.disabled = false; return toast("You're the host of this game. Use Resume hosting instead."); }
-    await enterRoom(rooms[0], true);
+    const c = await dget(P.code(code));
+    if (c && c.hostId === S.uid) { btn.disabled = false; return toast("You're the host of this game. Use Resume hosting instead."); }
+    const room = c ? await joinByCode(c, code) : null;
+    if (!room) { btn.disabled = false; return toast(`No open game uses code ${code}. Check the code on the screen.`); }
+    await enterRoom(room, true);
   } catch (e) { btn.disabled = false; throw e; }
 };
+/** Membership is refused unless the code and sid are the room's current ones and the game has not ended. */
+async function joinByCode(c, code) {
+  try { await dset(P.member(c.hostId, S.uid), { sid: c.sid, code, at: now() }); }
+  catch (e) { if (e && e.code === "permission-denied") return null; throw e; }
+  const r = await dget(P.room(c.hostId));
+  return r && r.sid === c.sid && r.status !== "ended" ? r : null;
+}
 async function ensureMyKey() {
   let k = await dget(`${P.keys()}/me`);
   if (!k || !k.priv) { const kp = await genKeyPair(); k = { priv: kp.priv, pub: kp.pub, at: now() }; await dset(`${P.keys()}/me`, k); }
@@ -1666,12 +1752,27 @@ async function enterRoom(room, consented) {
   S.play = { hostId: room.hostId, sid: room.sid, room: clone(room), me: existing && existing.sid === room.sid ? clone(existing) : null, key, shown: {}, submitting: {}, myChoice: {}, unsubs: [], pubExists: true, evBuf: [] };
   S.play.unsubs.push(DB.doc(P.room(room.hostId)).onSnapshot((s) => { if (s.exists) onPlayRoom(s.data()); }, (e) => console.warn(e)));
   S.play.unsubs.push(DB.doc(pubPath).onSnapshot((s) => { if (s.exists && S.play) { S.play.me = s.data(); } }, () => {}));
+  S.play.unsubs.push(DB.doc(P.mine(room.hostId, S.uid)).onSnapshot((s) => { const p = S.play; if (!s.exists || !p) return; const m = s.data();
+    if (m.sid !== p.sid || (p.mine && m.asOf < p.mine.asOf)) return; p.mine = m; if (p.room) p.room = withMine(p.room); if (S.view === "play") rerender(); }, () => {}));
   await joinNamed(room.code, false); syncClock(5);
   /* Rejoining mid-game: fetch this participant's own answers so locked-in questions stay locked. */
   for (let k = 0; k <= (room.qIndex ?? -1); k++) latestAnswer(room, k).then((a) => { if (a && S.play && S.play.sid === room.sid) { S.play.myAns = { ...(S.play.myAns || {}), [k]: a }; if (S.view === "play") rerender(); } }).catch(() => {});
   startTicker(playTick); S.resumePlay = null; go("play");
 }
+/** The player's own board entry, from rooms/{host}/me/{uid}; the room itself carries no board. */
+function withMine(d) { const m = S.play && S.play.mine; return { ...d, board: m && m.sid === d.sid && m.b ? { [S.uid]: m.b } : {} }; }
+/** A reveal or the end waits for this player's score document, which the host writes before the room. */
 function onPlayRoom(d) {
+  const p = S.play; if (!p || d.sid !== p.sid) return;
+  const stale = (d.status === "reveal" || d.status === "ended") && d.boardAsOf >= 0 && !(p.mine && p.mine.sid === d.sid && p.mine.asOf >= d.boardAsOf);
+  if (!stale) return onPlayRoomNow(withMine(d));
+  p.pendingRoom = d; if (p.mineFetch) return;
+  p.mineFetch = dget(P.mine(d.hostId, S.uid)).catch(() => null).then((m) => {
+    p.mineFetch = null; if (m && m.sid === p.sid && !(p.mine && m.asOf < p.mine.asOf)) p.mine = m;
+    const r = p.pendingRoom; p.pendingRoom = null; if (r && S.play === p) onPlayRoomNow(withMine(r));
+  });
+}
+function onPlayRoomNow(d) {
   const p = S.play; if (!p || d.sid !== p.sid) return; const prev = p.room; if (prev && (d.v || 0) < (prev.v || 0)) return;
   p.room = d;
   if (d.status === "question" && !p.shown[d.qIndex]) { p.shown[d.qIndex] = now(); pEvent("question_shown", { q: d.qIndex, hostAt: hostNowEst() }); syncClock(2); }
@@ -1766,7 +1867,7 @@ ACT.answer = async (el) => {
   }
   rerender();
 };
-function myRank(r) { const rows = rankList(r.board, () => ""); const me = rows.find((x) => x.uid === S.uid); return { me, n: rows.length }; }
+function myRank(r) { const m = S.play && S.play.mine; return m && m.sid === r.sid && m.b ? { me: { ...m.b, rank: m.rank }, n: m.n } : { me: null, n: 0 }; }
 VIEWS.play = () => {
   const p = S.play; if (!p) return "";
   const r = p.room; const st = r.status; let body = "";
@@ -1811,7 +1912,12 @@ async function loadSessionData(sid) {
   const logs = (await dlist(P.sLog(sid))).sort((a, b) => a.q_index - b.q_index);
   const qs = []; for (let k = 0; k < (meta.chunks || 1); k++) { const c = await dget(`${P.sContent(sid)}/c${k}`); if (c) qs.push(...c.qs); }
   const ai = {}; for (const d of await dlist(P.sAi(sid))) ai[d._id] = d;
-  return { sid, meta: clone(meta), logs: logs.map(clone), qs, ai };
+  const m = clone(meta);
+  if (m.eventsStore === "per-participant") {
+    const ev = await dlist(`${P.sessions()}/${sid}/events`); const tag = (d, a) => (a || []).map((e) => ({ pid: d.pid, ...e }));
+    m.participantEvents = ev.flatMap((d) => tag(d, d.events)); m.lateEvents = ev.flatMap((d) => tag(d, d.late));
+  }
+  return { sid, meta: m, logs: logs.map(clone), qs, ai };
 }
 ACT.openSession = async (el) => { leaveLive(); S.sess = null; go("session", { id: el.dataset.id }); S.sess = await loadSessionData(el.dataset.id); rerender(); importParticipantReports().catch(() => {}); importLateEvents(S.sess).catch(() => {}); resumePendingAi().catch(() => {}); };
 /* v2.1: events that reach a participant's public record after the end-of-session snapshot (reference opens from the
@@ -1821,12 +1927,18 @@ ACT.openSession = async (el) => { leaveLive(); S.sess = null; go("session", { id
 async function importLateEvents(X) {
   if (!X || !X.meta) return; const m = X.meta; const key = (e) => [e.pid, e.t, e.at, e.q ?? "", e.ref ?? ""].join("|");
   const have = new Set([...(m.participantEvents || []), ...(m.lateEvents || [])].map(key)); const add = [];
+  const perPid = m.eventsStore === "per-participant";
   for (const p of m.participants || []) {
     const pub = await dget(P.pub(p.uid)).catch(() => null); if (!pub || pub.sid !== X.sid) continue;
-    for (const e of pub.events || []) { const x = { pid: p.pid, ...e }; if (!have.has(key(x))) { have.add(key(x)); add.push(x); } }
+    const mine = [];
+    for (const e of pub.events || []) { const x = { pid: p.pid, ...e }; if (!have.has(key(x))) { have.add(key(x)); add.push(x); mine.push(e); } }
+    if (perPid && mine.length) {
+      const late = [...(m.lateEvents || []).filter((e) => e.pid === p.pid).map(({ pid, ...e }) => e), ...mine].slice(-MAX_EVENTS);
+      await dupd(`${P.sessions()}/${X.sid}/events/${p.pid}`, { late }).catch((e) => console.warn(e));
+    }
   }
-  if (!add.length) return; m.lateEvents = [...(m.lateEvents || []), ...add].slice(-4000);
-  await dupd(`${P.sessions()}/${X.sid}`, { lateEvents: m.lateEvents }).catch((e) => console.warn(e));
+  if (!add.length) return; m.lateEvents = [...(m.lateEvents || []), ...add];
+  if (!perPid) { m.lateEvents = m.lateEvents.slice(-4000); await dupd(`${P.sessions()}/${X.sid}`, { lateEvents: m.lateEvents }).catch((e) => console.warn(e)); }
 }
 function sessDerived(ctx) {
   const parts = ctx.meta.participants || []; const byUid = new Map(parts.map((p) => [p.uid, { ...p, s: 0, c: 0, a: 0, rts: [], tk: 0 }]));
@@ -1859,7 +1971,7 @@ VIEWS.session = () => {
   const rts = allSubs.filter((s) => !s.timed_out).map((s) => s.elapsed_ms);
   const aiN = Object.keys(X.ai).filter((k) => k !== "_class"); const aiReady = aiN.filter((k) => X.ai[k].status === "ready").length;
   return `<main><div class="wrap"><div class="row"><button class="btn sm ghost" data-act="tabTo" data-tab="sessions">Back to sessions</button></div>
-  <h1 style="margin-top:12px">${esc(m.setTitle)}</h1><p class="muted">Room ${esc(m.code)}, ${fmtDate(m.createdAt)}${m.endAt ? ", ended " + fmtDate(m.endAt) : ", still in progress"}.</p>
+  <h1 style="margin-top:12px">${esc(m.setTitle)}</h1><p class="muted">Room ${esc(m.code)}, ${fmtDate(m.createdAt)}${m.endAt ? ", ended " + fmtDate(m.endAt) : ", still in progress"}.${m.rehearsal ? " Rehearsal or test session." : ""}</p>
   <div class="kv" style="margin:16px 0"><div><b>${m.participantCount || people.length}</b><small>Participants</small></div><div><b>${X.logs.length} / ${m.nQ}</b><small>Questions played</small></div>
    <div><b>${acc == null ? "–" : Math.round(acc * 100) + "%"}</b><small>First-attempt accuracy</small></div><div><b>${fmtS(median(rts))}</b><small>Median response time</small></div>
    <div><b>${(m.takeovers || []).length + (m.hostTakeovers || []).length}</b><small>Device takeovers</small></div><div><b>${aiReady} / ${aiN.length}</b><small>AI reports ready</small></div></div>
@@ -1908,9 +2020,11 @@ async function buildExport(sids, incNames) {
     const X = await loadSessionData(sid); await importLateEvents(X).catch(() => {}); const m = X.meta;
     out.sessions.push({ session_id: sid, mode: m.mode, host_pid: hostPid, question_set_id: m.setId, set_title: m.setTitle, course: m.setMeta && m.setMeta.course, week: m.setMeta && m.setMeta.week, topic: m.setMeta && m.setMeta.topic,
       ordered_question_ids: m.qids.join(" "), ordered_question_keys: m.qkeys.join(" "), created_ms: m.createdAt, start_ms: m.startAt, end_ms: m.endAt, participant_count: m.participantCount, questions_played: X.logs.length,
-      timer_default_s: m.timer.defaultT, timer_per_question_s: m.timer.perQuestion.map((x) => x ?? "").join(" "), reading_time_s: m.timer.readS ?? 0, scoring_formula: m.scoring.formula, streak_affects_score: false, app_version: m.appVersion, content_hash: m.contentHash || "" });
+      timer_default_s: m.timer.defaultT, timer_per_question_s: m.timer.perQuestion.map((x) => x ?? "").join(" "), reading_time_s: m.timer.readS ?? 0, scoring_version: (m.scoring && m.scoring.version) || "", scoring_formula: m.scoring.formula, streak_affects_score: false, is_rehearsal: m.rehearsal === true ? true : m.rehearsal === false ? false : "", app_version: m.appVersion, content_hash: m.contentHash || "" });
     X.qs.forEach((q, i) => out.questions.push({ session_id: sid, q_index: i, question_id: q.id, question_key: q.qkey, bank_id: q.bankId || "", chapter_alignment: q.chapter ?? "", provenance: q.provenance || "", topic: q.topic, subtype: q.subtype, difficulty: q.difficulty, source: q.source, time_limit_s: q.timeLimit || m.timer.defaultT, correct_option: q.correct, prompt: q.prompt, option_a: q.options[0], option_b: q.options[1], option_c: q.options[2], option_d: q.options[3], has_image: !!q.img, n_references: (q.refs || []).length, origin: q.origin || "human", ai_model: (q.ai && q.ai.model) || "",
-      ai_prompt_version: (q.ai && q.ai.promptVersions && q.ai.promptVersions.draft) || "", ai_edited: q.ai ? !!q.ai.editedBeforeAccept : "" }));
+      ai_prompt_version: (q.ai && q.ai.promptVersions && q.ai.promptVersions.draft) || "", ai_edited: q.ai ? !!q.ai.editedBeforeAccept : "",
+      source_label: q.sourceLabel || "", goal: q.goal || "", explanation: q.explanation || "", feedback_a: (q.optFeedback || [])[0] || "", feedback_b: (q.optFeedback || [])[1] || "",
+      feedback_c: (q.optFeedback || [])[2] || "", feedback_d: (q.optFeedback || [])[3] || "", references: (q.refs || []).map((r) => ({ kind: r.kind, title: r.title || "", url: r.asset ? "" : r.url || "", text: r.text || "" })) }));
     for (const p of m.participants || []) out.participants.push({ session_id: sid, pid: p.pid, joined_at_ms: p.joinedAt, consent_at_ms: p.consentAt, ...(incNames ? { display_name: p.name } : {}) });
     const pev = [...(m.participantEvents || []), ...(m.lateEvents || [])];
     for (const l of X.logs) {
@@ -1929,19 +2043,19 @@ async function buildExport(sids, incNames) {
   return out;
 }
 const COLS = {
-  sessions: ["session_id", "mode", "host_pid", "question_set_id", "set_title", "course", "week", "topic", "ordered_question_ids", "ordered_question_keys", "created_ms", "start_ms", "end_ms", "participant_count", "questions_played", "timer_default_s", "timer_per_question_s", "reading_time_s", "scoring_formula", "streak_affects_score", "app_version", "content_hash"],
-  questions: ["session_id", "q_index", "question_id", "question_key", "bank_id", "chapter_alignment", "provenance", "topic", "subtype", "difficulty", "source", "time_limit_s", "correct_option", "prompt", "option_a", "option_b", "option_c", "option_d", "has_image", "n_references", "origin", "ai_model", "ai_prompt_version", "ai_edited"],
+  sessions: ["session_id", "mode", "host_pid", "question_set_id", "set_title", "course", "week", "topic", "ordered_question_ids", "ordered_question_keys", "created_ms", "start_ms", "end_ms", "participant_count", "questions_played", "timer_default_s", "timer_per_question_s", "reading_time_s", "scoring_version", "scoring_formula", "streak_affects_score", "is_rehearsal", "app_version", "content_hash"],
+  questions: ["session_id", "q_index", "question_id", "question_key", "bank_id", "chapter_alignment", "provenance", "topic", "subtype", "difficulty", "source", "time_limit_s", "correct_option", "prompt", "option_a", "option_b", "option_c", "option_d", "has_image", "n_references", "origin", "ai_model", "ai_prompt_version", "ai_edited", "source_label", "goal", "explanation", "feedback_a", "feedback_b", "feedback_c", "feedback_d", "references"],
   exposures: ["exposure_id", "session_id", "pid", "question_id", "question_key", "q_index", "exposure_number", "question_shown_at_ms", "answers_open_at_ms", "first_submission_at_ms", "first_attempt_correct", "first_attempt_rt_ms", "n_submissions", "time_to_correct_ms", "final_correct", "timed_out_or_no_answer", "full_explanation_viewed", "reference_interactions", "reference_interactions_after_session", "device_takeovers"],
   submissions: ["session_id", "pid", "question_id", "question_key", "q_index", "exposure_number", "selected_option", "correct", "timed_out", "participant_local_submit_ms", "clock_offset_ms", "clock_rtt_ms", "answers_open_at_ms", "submitted_at_host_ms", "host_observed_at_ms", "elapsed_ms", "client_elapsed_ms", "submitted_before_open", "timing_source", "time_limit_s", "score", "selection_index", "is_final_answer", "device_id", "device_takeover_state"],
   events: ["session_id", "actor", "type", "at_ms", "q_index", "detail"],
   per_question: ["session_id", "q_index", "question_id", "exposures", "answered", "correct", "accuracy", "dist_a", "dist_b", "dist_c", "dist_d", "median_rt_ms", "mean_rt_ms"],
 };
 function readme(incNames) {
-  return `# AlgoArena research export\n\nExported ${new Date().toISOString()} by AlgoArena ${APP.version}.\n\n## Identity\n\nParticipants are identified by \`pid\`, a pseudonym: the first 12 hex characters of SHA-256(host-private salt + account id). The same person keeps the same pid across this host's sessions. Emails and sign-in tokens are never exported.${incNames ? " Display names were included at the exporter's request; treat these files as identifiable." : " Display names are excluded."}\n\n## Files\n\n- sessions.csv: one row per session, with timer, reading time and scoring configuration, and content_hash (a hash of the question content, answers, explanations and references used).\n- questions.csv: question content snapshot as played (content is stored separately from behavior).\n- participants.csv: pid, join time, consent time.\n- exposures.csv: one row per participant per question shown (raw evidence plus first-attempt fields). Live Classroom allows one scored submission per exposure.\n- submissions.csv: one row per answer, with raw timestamps.\n- events.csv: auditable event log (question shown, answer selected or submitted, correct answer revealed, reference opened, reconnect, device takeover, session completed).\n- derived_per_question.csv and derived_per_participant.csv: metrics computed from the raw rows above.\n\n## Timestamp semantics\n\n${Object.entries(TIMESTAMP_SEMANTICS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n\n## Notes\n\n- exposure_number counts this pseudonymous participant's exposures to the same question content (question_key, a hash of prompt, image and options) across this host's sessions.\n- AI-generated learning reports are interpretations and are not part of this export.\n- reference_opened events carry phase: live (opened on the reveal screen) or post (opened from the participant's review after the game). Events that reach a participant's record after the session ended (post-game opens, and events still buffered on a device when the host ended the game) are collected when the host opens the session dashboard or exports; they are lost if the participant has since joined another game.\n- schema_version 2 (AlgoArena 2.1) adds the reading phase. Rows from earlier sessions get answers_open_at_ms = question_shown_at_ms and submitted_before_open = false.\n- schema_version 3 (AlgoArena 3, Firebase): timing fields use the Firestore server clock; elapsed_ms includes network delay from the device; client_elapsed_ms is the device's own unlock-to-tap measurement.\n- schema_version 4: players may change their answer until time runs out. submissions has one row per selection (selection_index from 1); is_final_answer marks the one that counts, and only it carries a score. In exposures, first_* describe the first selection, n_submissions counts selections, time_to_correct_ms is the first correct selection and final_correct the counted one. Sessions recorded before version 4 have one row per answer.\n- schema_version 5 (v1.1): questions.csv adds origin (human, or ai_draft for a question an AI drafted and the host accepted), ai_model, ai_prompt_version and ai_edited (whether the host edited the draft before accepting it). question_key is unchanged, so the same content keeps one key whoever wrote it. Questions from earlier sessions read as origin human.\n`;
+  return `# AlgoArena research export\n\nExported ${new Date().toISOString()} by AlgoArena ${APP.version}.\n\n## Identity\n\nParticipants are identified by \`pid\`, a pseudonym: the first 12 hex characters of SHA-256(host-private salt + account id). The same person keeps the same pid across this host's sessions. Emails and sign-in tokens are never exported.${incNames ? " Display names were included at the exporter's request; treat these files as identifiable." : " Display names are excluded."}\n\n## Files\n\n- sessions.csv: one row per session, with timer, reading time and scoring configuration, and content_hash (a hash of the question content, answers, explanations and references used).\n- questions.csv: question content snapshot as played (content is stored separately from behavior).\n- participants.csv: pid, join time, consent time.\n- exposures.csv: one row per participant per question shown (raw evidence plus first-attempt fields). Live Classroom allows one scored submission per exposure.\n- submissions.csv: one row per answer, with raw timestamps.\n- events.csv: auditable event log (question shown, answer selected or submitted, correct answer revealed, reference opened, reconnect, device takeover, session completed).\n- derived_per_question.csv and derived_per_participant.csv: metrics computed from the raw rows above.\n\n## Timestamp semantics\n\n${Object.entries(TIMESTAMP_SEMANTICS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}\n\n## Notes\n\n- exposure_number counts this pseudonymous participant's exposures to the same question content (question_key, a hash of prompt, image and options) across this host's sessions.\n- AI-generated learning reports are interpretations and are not part of this export.\n- reference_opened events carry phase: live (opened on the reveal screen) or post (opened from the participant's review after the game). Events that reach a participant's record after the session ended (post-game opens, and events still buffered on a device when the host ended the game) are collected when the host opens the session dashboard or exports; they are lost if the participant has since joined another game.\n- schema_version 2 (AlgoArena 2.1) adds the reading phase. Rows from earlier sessions get answers_open_at_ms = question_shown_at_ms and submitted_before_open = false.\n- schema_version 3 (AlgoArena 3, Firebase): timing fields use the Firestore server clock; elapsed_ms includes network delay from the device; client_elapsed_ms is the device's own unlock-to-tap measurement.\n- schema_version 4: players may change their answer until time runs out. submissions has one row per selection (selection_index from 1); is_final_answer marks the one that counts, and only it carries a score. In exposures, first_* describe the first selection, n_submissions counts selections, time_to_correct_ms is the first correct selection and final_correct the counted one. Sessions recorded before version 4 have one row per answer.\n- schema_version 5 (v1.1): questions.csv adds origin (human, or ai_draft for a question an AI drafted and the host accepted), ai_model, ai_prompt_version and ai_edited (whether the host edited the draft before accepting it). question_key is unchanged, so the same content keeps one key whoever wrote it. Questions from earlier sessions read as origin human.\n- schema_version 6 (v1.2): questions.csv adds the full question as played: source_label (the question's label or id in the imported file, such as G1), goal, explanation, feedback_a to feedback_d, and references (a JSON list of kind, title, url and text). In the CSV files a text cell that starts with =, +, -, @, a tab or a carriage return is prefixed with an apostrophe so that spreadsheets do not run it as a formula; plain numbers are unchanged and the JSON export keeps every value as recorded. sessions.csv adds scoring_version (the id of the scoring rule the session used, qhoot-score-v1 for the rule in scoring_formula; blank for sessions created before v1.2) and is_rehearsal (true when the host marked the session as a rehearsal or test, false otherwise, blank for sessions created before v1.2). Leave rehearsal sessions out of study analyses.\n`;
 }
 async function doExport(sids, fmt, incNames) {
   const d = await buildExport(sids, incNames); const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-"); const base = sids.length === 1 ? `algoarena-${sids[0]}` : `algoarena-sessions-${stamp}`;
-  if (fmt === "json") return saveFile(base + ".json", JSON.stringify({ schema: "algoarena-research-export", schema_version: 5, exported_at: new Date().toISOString(), app_version: APP.version, identity: incNames ? "pseudonymous ids plus display names" : "pseudonymous ids only", timestamp_semantics: TIMESTAMP_SEMANTICS, ...d, derived_metrics: { per_question: d.per_question, per_participant: d.per_participant }, per_question: undefined, per_participant: undefined }, null, 2));
+  if (fmt === "json") return saveFile(base + ".json", JSON.stringify({ schema: "algoarena-research-export", schema_version: 6, exported_at: new Date().toISOString(), app_version: APP.version, identity: incNames ? "pseudonymous ids plus display names" : "pseudonymous ids only", timestamp_semantics: TIMESTAMP_SEMANTICS, ...d, derived_metrics: { per_question: d.per_question, per_participant: d.per_participant }, per_question: undefined, per_participant: undefined }, null, 2));
   const pcols = ["session_id", "pid", ...(incNames ? ["display_name"] : []), "joined_at_ms", "consent_at_ms"]; const ppcols = ["session_id", "pid", ...(incNames ? ["display_name"] : []), "score", "rank", "correct", "answered", "median_rt_ms", "device_takeovers"];
   const zip = makeZip([{ name: "README.md", data: readme(incNames) }, { name: "sessions.csv", data: csv(d.sessions, COLS.sessions) }, { name: "questions.csv", data: csv(d.questions, COLS.questions) }, { name: "participants.csv", data: csv(d.participants, pcols) },
     { name: "exposures.csv", data: csv(d.exposures, COLS.exposures) }, { name: "submissions.csv", data: csv(d.submissions, COLS.submissions) }, { name: "events.csv", data: csv(d.events, COLS.events) },
@@ -1998,14 +2112,16 @@ function evidenceLines(snap) {
   const t = snap.totals; const topics = Object.entries(snap.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 4).map(([k, v]) => `${k} ${v.correct}/${v.total}`).join(", ");
   return [`- Answered ${t.answered} of ${t.questions} questions; ${t.correct} correct (${pct(t.correct, t.questions)}).`, `- Median response time ${t.median_rt_s == null ? "not available" : t.median_rt_s + " s"}; score ${Number(t.score || 0).toLocaleString()}${t.rank ? `, rank ${t.rank} of ${t.players}` : ""}.`, topics ? `- By topic (correct/total): ${topics}.` : ""].filter(Boolean);
 }
+/** Model text keeps a link's words but not its target: report links come only from the resource library. */
+const noLinks = (x) => String(x ?? "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
 function composePersonal(snap, j, res) {
-  const L = (a) => (Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 3);
-  const parts = { summary: String(j.performance_summary || "").trim(), kp: L(j.knowledge_points), weak: L(j.weak_or_risky_areas), conf: L(j.possible_confusions), next: L(j.next_steps) };
+  const L = (a) => (Array.isArray(a) ? a : []).map((x) => noLinks(x).trim()).filter(Boolean).slice(0, 3);
+  const parts = { summary: noLinks(j.performance_summary).trim(), kp: L(j.knowledge_points), weak: L(j.weak_or_risky_areas), conf: L(j.possible_confusions), next: L(j.next_steps) };
   const build = () => [`# Learning report: ${snap.display_name}`, `${snap.set_title}, ${snap.date}.`, "## Observed evidence", ...evidenceLines(snap),
     "## AI interpretation", parts.summary,
     parts.kp.length ? `**Knowledge points covered:** ${parts.kp.join("; ")}` : "", parts.weak.length ? `**Possible weak or risky areas:** ${parts.weak.join("; ")}` : "",
     parts.conf.length ? `**Concepts that may be confused:** ${parts.conf.join("; ")}` : "", parts.next.length ? "**Next steps:**" : "", ...parts.next.map((x) => "- " + x),
-    "## Learning resources (curated library)", ...res.map((r) => `- [${r.title}](${r.url})`)].filter((x) => x !== "").join("\n");
+    ...(res.length ? ["## Learning resources (curated library)", ...res.map((r) => `- [${r.title}](${r.url})`)] : [])].filter((x) => x !== "").join("\n");
   let md = build(); const order = ["conf", "weak", "kp", "next"];
   while (words(md) > 400) { const k = order.find((x) => parts[x].length > 1) || order.find((x) => parts[x].length); if (k) { parts[k].pop(); md = build(); continue; }
     const sent = parts.summary.split(/(?<=[.!?])\s+/); if (sent.length > 1) { sent.pop(); parts.summary = sent.join(" "); md = build(); continue; }
@@ -2014,7 +2130,7 @@ function composePersonal(snap, j, res) {
 }
 async function generatePersonal(snap, cands) {
   let r = await sampleJson(personalPrompt(snap, cands, false), snap.session_id, "personal");
-  const pick = (j) => { const ids = (Array.isArray(j.resource_ids) ? j.resource_ids : []).map(String); let res = ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean); res = [...new Map(res.map((x) => [x.id, x])).values()].slice(0, 3); if (!res.length) res = cands.slice(0, 1); return res; };
+  const pick = (j) => { const ids = (Array.isArray(j.resource_ids) ? j.resource_ids : []).map(String); let res = ids.map((id) => cands.find((c) => c.id === id)).filter(Boolean); res = [...new Map(res.map((x) => [x.id, x])).values()].slice(0, 3); return res; };
   let res = pick(r.json); let md = composePersonal(snap, r.json, res);
   return { md, json: r.json, model: r.model, tier: r.tier, resources: res.map((x) => x.id), words: words(md) };
 }
@@ -2023,23 +2139,33 @@ async function deliverReport(sid, part, payload) {
   const sealed = await seal(part.pubKey, payload);
   await dset(`${P.rep(S.uid)}/${repId(sid, part.uid)}`, { sid, status: payload.status, at: now(), sealed });
 }
+const AI_BUSY = new Set();
+async function keepReady(path, prior, rec) {
+  const pv = prior ? prior.version || 1 : 0;
+  if (prior && !prior.version) await dset(`${path}/versions/v1`, { ...prior, version: 1, parentVersion: null });
+  const doc = { ...rec, version: pv + 1, parentVersion: pv || null };
+  await dset(`${path}/versions/v${doc.version}`, doc); await dset(path, doc); return doc;
+}
 async function runPersonal(X, part) {
-  const path = `${P.sAi(X.sid)}/${part.uid}`;
-  const snap = personalSnapshot(X, part); const cands = candidatesFor(snap); const hash = (await sha256hex(JSON.stringify(snap))).slice(0, 16);
-  const base = { uid: part.uid, pid: part.pid, name: part.name, kind: "personal", promptVersion: APP.personalPrompt, metricsHash: hash, metricsSnapshot: snap, candidates: cands.map((c) => c.id), attempts: ((X.ai[part.uid] && X.ai[part.uid].attempts) || 0) + 1 };
-  X.ai[part.uid] = { ...base, status: "generating", startedAt: now() }; await dset(path, X.ai[part.uid]); rerenderSess();
-  await deliverReport(X.sid, part, { status: "pending", snapshot: snap, candidates: cands }).catch(() => {});
+  const path = `${P.sAi(X.sid)}/${part.uid}`; const busy = X.sid + ":" + part.uid; if (AI_BUSY.has(busy)) return; AI_BUSY.add(busy);
+  const prior = X.ai[part.uid] && X.ai[part.uid].status === "ready" ? X.ai[part.uid] : null;
   try {
-    if (!C.sample) throw new Error("AI service unavailable in this view.");
-    const g = await generatePersonal(snap, cands);
-    X.ai[part.uid] = { ...base, status: "ready", md: g.md, json: g.json, resources: g.resources, words: g.words, model: g.model, modelTier: g.tier, generatedAt: now(), generatedBy: "host" };
-    await dset(path, X.ai[part.uid]);
-    await deliverReport(X.sid, part, { status: "ready", md: g.md, snapshot: snap, candidates: cands, provenance: { model: g.model, promptVersion: APP.personalPrompt, generatedAt: X.ai[part.uid].generatedAt } }).catch(() => {});
-  } catch (e) {
-    X.ai[part.uid] = { ...base, status: "failed", error: (e && (e.code || e.message)) || String(e), failedAt: now() };
-    await dset(path, X.ai[part.uid]).catch(() => {});
-    await deliverReport(X.sid, part, { status: "failed", snapshot: snap, candidates: cands }).catch(() => {});
-  }
+    const snap = personalSnapshot(X, part); const cands = candidatesFor(snap); const hash = (await sha256hex(JSON.stringify(snap))).slice(0, 16);
+    const base = { uid: part.uid, pid: part.pid, name: part.name, kind: "personal", promptVersion: APP.personalPrompt, metricsHash: hash, metricsSnapshot: snap, candidates: cands.map((c) => c.id), attempts: ((X.ai[part.uid] && X.ai[part.uid].attempts) || 0) + 1 };
+    if (prior) { X.ai[part.uid] = { ...prior, regen: { status: "generating", startedAt: now() } }; await dupd(path, { regen: X.ai[part.uid].regen }); }
+    else { X.ai[part.uid] = { ...base, status: "generating", startedAt: now() }; await dset(path, X.ai[part.uid]); await deliverReport(X.sid, part, { status: "pending", snapshot: snap, candidates: cands }).catch(() => {}); }
+    rerenderSess();
+    try {
+      if (!C.sample) throw new Error("AI service unavailable in this view.");
+      const g = await generatePersonal(snap, cands);
+      X.ai[part.uid] = await keepReady(path, prior, { ...base, status: "ready", md: g.md, json: g.json, resources: g.resources, words: g.words, model: g.model, modelTier: g.tier, generatedAt: now(), generatedBy: "host" });
+      await deliverReport(X.sid, part, { status: "ready", md: g.md, snapshot: snap, candidates: cands, provenance: { model: g.model, promptVersion: APP.personalPrompt, generatedAt: X.ai[part.uid].generatedAt, version: X.ai[part.uid].version } }).catch(() => {});
+    } catch (e) {
+      const error = (e && (e.code || e.message)) || String(e);
+      if (prior) { X.ai[part.uid] = { ...prior, regen: { status: "failed", error, failedAt: now() } }; await dupd(path, { regen: X.ai[part.uid].regen }).catch(() => {}); }
+      else { X.ai[part.uid] = { ...base, status: "failed", error, failedAt: now() }; await dset(path, X.ai[part.uid]).catch(() => {}); await deliverReport(X.sid, part, { status: "failed", snapshot: snap, candidates: cands }).catch(() => {}); }
+    }
+  } finally { AI_BUSY.delete(busy); }
   rerenderSess();
 }
 function rerenderSess() { if (S.view === "session") rerender(); }
@@ -2063,7 +2189,7 @@ ACT.aiRetry = async (el) => { await startAiForSession(S.sess.sid, [el.dataset.ui
 ACT.aiDl = (el) => { const a = S.sess.ai[el.dataset.uid]; saveFile(safeName(`AlgoArena report - ${a.name} (${a.pid}).md`), a.md); };
 function reportDialog(md, a) {
   return `<div class="dialog" style="max-width:760px"><div class="row"><span class="spacer"></span><button class="btn sm" data-act="dlOpen">Download .md</button><button class="btn sm ghost" data-act="close">Close</button></div><div class="md">${mdToHtml(md)}</div>
-  ${a ? `<p class="small muted" style="margin-top:14px">${a.model ? "Generated by " + esc(a.model) : "Generated"}${a.words ? ", " + a.words + " words" : ""}.</p>` : ""}</div>`;
+  ${a ? `<p class="small muted" style="margin-top:14px">${a.model ? "Generated by " + esc(a.model) : "Generated"}${a.words ? ", " + a.words + " words" : ""}.</p>` : `<p class="small muted" style="margin-top:14px">${AI_CAUTION}</p>`}</div>`;
 }
 async function runClass(X) {
   const path = `${P.sAi(X.sid)}/_class`; const { perQ, people } = sessDerived(X);
@@ -2072,42 +2198,56 @@ async function runClass(X) {
       most_chosen_wrong_answer: wrong && wrong[0] ? { text: q.options[wrong[1]], share_pct: Math.round((100 * wrong[0]) / Math.max(1, p.answered)) } : null, median_rt_s: p.med == null ? null : +(p.med / 1000).toFixed(1) }; }) };
   const hash = (await sha256hex(JSON.stringify(evidence))).slice(0, 16);
   const base = { kind: "class", promptVersion: APP.classPrompt, metricsHash: hash, metricsSnapshot: evidence };
-  X.ai._class = { ...base, status: "generating", startedAt: now() }; await dset(path, X.ai._class); rerenderSess();
+  const prior = X.ai._class && X.ai._class.status === "ready" ? X.ai._class : null; const busy = X.sid + ":_class"; if (AI_BUSY.has(busy)) return; AI_BUSY.add(busy);
   try {
+    if (prior) { X.ai._class = { ...prior, regen: { status: "generating", startedAt: now() } }; await dupd(path, { regen: X.ai._class.regen }); }
+    else { X.ai._class = { ...base, status: "generating", startedAt: now() }; await dset(path, X.ai._class); }
+    rerenderSess();
     const prompt = `You are the AlgoArena Learning Coach writing a class-level summary for the instructor after a live algorithms quiz.
 Use ONLY the aggregated evidence. It records answers and timing; it is not a measurement of students' ability. Phrase interpretations tentatively ("may", "suggests") and cite question numbers.
 Return ONLY a JSON object with keys: "overview" (string, at most 60 words), "prominent_knowledge_points" (1-4 strings), "common_error_patterns" (0-4 strings), "possible_confusion_signals" (0-4 strings), "instructor_review_areas" (1-4 strings). Each list item at most 25 words.
 EVIDENCE:
 ${JSON.stringify(evidence)}`;
-    const r = await sampleJson(prompt, X.sid, "class"); const j = r.json; const L = (a) => (Array.isArray(a) ? a : []).map(String).filter(Boolean).slice(0, 4);
+    const r = await sampleJson(prompt, X.sid, "class"); const j = r.json; const L = (a) => (Array.isArray(a) ? a : []).map(noLinks).filter(Boolean).slice(0, 4);
     const hard = [...perQ].filter((p) => p.acc != null).sort((a, b) => a.acc - b.acc).slice(0, 3);
     const md = [`# Class report: ${X.meta.setTitle}`, `Room ${X.meta.code}, ${fmtDate(X.meta.createdAt)}.`, "## Observed evidence",
-      `- ${people.length} participants; ${perQ.length} questions played; overall first-attempt accuracy ${pct(perQ.reduce((a, p) => a + p.correct, 0), perQ.reduce((a, p) => a + p.n, 0))}.`,
+      `- ${people.length} participants; ${perQ.length} questions played; overall final-answer accuracy ${pct(perQ.reduce((a, p) => a + p.correct, 0), perQ.reduce((a, p) => a + p.n, 0))} (${perQ.reduce((a, p) => a + p.correct, 0)} correct of ${perQ.reduce((a, p) => a + p.n, 0)} questions shown).`,
       hard.length ? `- Lowest-accuracy questions: ${hard.map((p) => `Q${p.i + 1} (${pct(p.correct, p.n)})`).join(", ")}.` : "",
-      "## AI interpretation", String(j.overview || ""),
+      "## AI interpretation", noLinks(j.overview),
       L(j.prominent_knowledge_points).length ? "**Prominent knowledge points:**" : "", ...L(j.prominent_knowledge_points).map((x) => "- " + x),
       L(j.common_error_patterns).length ? "**Common error patterns:**" : "", ...L(j.common_error_patterns).map((x) => "- " + x),
       L(j.possible_confusion_signals).length ? "**Possible concept-confusion signals:**" : "", ...L(j.possible_confusion_signals).map((x) => "- " + x),
       "**Areas that may warrant instructor review:**", ...L(j.instructor_review_areas).map((x) => "- " + x)].filter(Boolean).join("\n");
-    X.ai._class = { ...base, status: "ready", md, json: j, model: r.model, modelTier: r.tier, generatedAt: now(), words: words(md) };
-  } catch (e) { X.ai._class = { ...base, status: "failed", error: (e && (e.code || e.message)) || String(e) }; }
-  await dset(path, X.ai._class).catch(() => {}); rerenderSess();
+    X.ai._class = await keepReady(path, prior, { ...base, status: "ready", md, json: j, model: r.model, modelTier: r.tier, generatedAt: now(), words: words(md) });
+  } catch (e) {
+    const error = (e && (e.code || e.message)) || String(e);
+    if (prior) { X.ai._class = { ...prior, regen: { status: "failed", error, failedAt: now() } }; await dupd(path, { regen: X.ai._class.regen }).catch(() => {}); }
+    else { X.ai._class = { ...base, status: "failed", error }; await dset(path, X.ai._class).catch(() => {}); }
+  } finally { AI_BUSY.delete(busy); }
+  rerenderSess();
 }
 ACT.aiClass = async () => { await runClass(S.sess); };
 ACT.aiClassView = () => { const a = S.sess.ai._class; S.openMd = { md: a.md, name: `AlgoArena class report - ${S.sess.meta.code}.md` }; openDialog(() => reportDialog(a.md, a)); };
 ACT.aiBatch = async () => {
-  const X = S.sess; const files = [];
-  for (const p of X.meta.participants || []) { const a = X.ai[p.uid]; if (a && a.status === "ready") files.push({ name: "reports/" + safeName(`${p.name || "player"} (${p.pid}).md`), data: a.md }); }
-  if (X.ai._class && X.ai._class.status === "ready") files.push({ name: "class-report.md", data: X.ai._class.md });
-  const missing = (X.meta.participants || []).length - files.filter((f) => f.name.startsWith("reports/")).length;
-  const prov = [...(X.meta.participants || []).map((p) => ({ a: X.ai[p.uid], kind: "personal", pid: p.pid })), { a: X.ai._class, kind: "class", pid: null }]
-    .filter((r) => r.a && r.a.status === "ready")
-    .map(({ a, kind, pid }) => ({ kind, pid, model: a.model || null, model_tier: a.modelTier || null, prompt_version: a.promptVersion || null,
-      evidence_snapshot: a.metricsHash || null, generated_at: a.generatedAt ? new Date(a.generatedAt).toISOString() : null, generated_by: a.generatedBy || null,
-      words: a.words ?? null, resources: (a.resources || []).join(" "), evidence: a.metricsSnapshot || null }));
-  files.push({ name: "provenance.csv", data: csv(prov, ["kind", "pid", "model", "model_tier", "prompt_version", "evidence_snapshot", "generated_at", "generated_by", "words", "resources"]) });
+  const X = S.sess; const files = []; const prov = [];
+  const unnamed = (md, p) => p && p.name ? String(md || "").replace(/^# Learning report: .*$/m, "# Learning report: " + p.pid) : md;
+  const noName = (ev) => { if (!ev || typeof ev !== "object") return ev; const { display_name, ...rest } = ev; return rest; };
+  const row = (a, kind, pid) => ({ kind, pid, version: a.version || 1, parent_version: a.parentVersion ?? null, model: a.model || null, model_tier: a.modelTier || null, prompt_version: a.promptVersion || null,
+    evidence_snapshot: a.metricsHash || null, generated_at: a.generatedAt ? new Date(a.generatedAt).toISOString() : null, generated_by: a.generatedBy || null,
+    words: a.words ?? null, resources: (a.resources || []).join(" "), evidence: noName(a.metricsSnapshot) || null });
+  const versionsOf = async (key, a) => { if (!a || a.status !== "ready") return []; if (!a.version || a.version === 1) return [a];
+    const v = await dlist(`${P.sAi(X.sid)}/${key}/versions`).catch(() => []); return v.length ? v.sort((x, y) => (x.version || 0) - (y.version || 0)) : [a]; };
+  let ready = 0;
+  for (const p of X.meta.participants || []) {
+    const vs = await versionsOf(p.uid, X.ai[p.uid]); if (vs.length) ready++;
+    for (const a of vs) { files.push({ name: `reports/${safeName(p.pid)}${vs.length > 1 ? "-v" + (a.version || 1) : ""}.md`, data: unnamed(a.md, p) }); prov.push(row(a, "personal", p.pid)); }
+  }
+  const cvs = await versionsOf("_class", X.ai._class);
+  for (const a of cvs) { files.push({ name: `class-report${cvs.length > 1 ? "-v" + (a.version || 1) : ""}.md`, data: a.md }); prov.push(row(a, "class", null)); }
+  const missing = (X.meta.participants || []).length - ready;
+  files.push({ name: "provenance.csv", data: csv(prov, ["kind", "pid", "version", "parent_version", "model", "model_tier", "prompt_version", "evidence_snapshot", "generated_at", "generated_by", "words", "resources"]) });
   files.push({ name: "provenance.json", data: JSON.stringify({ session_id: X.sid, reports: prov }, null, 1) });
-  files.push({ name: "README.md", data: `# AlgoArena AI Learning Coach reports\n\nSession ${X.sid}, room ${X.meta.code}, ${new Date(X.meta.createdAt).toISOString()}.\n\nThese reports are AI-generated interpretations of recorded session evidence. They are not measurements of ability and are kept separate from the research records.\n\nprovenance.csv lists each report with its model, prompt version, evidence snapshot id (the first 16 hex digits of the SHA-256 of the evidence as sent), generation time and source. provenance.json adds the evidence itself; it includes display names, as the reports do.\n\n${missing ? missing + " participant report(s) were not ready at export time.\n" : ""}${X.ai._class && X.ai._class.status === "ready" ? "" : "The class report was not ready at export time.\n"}` });
+  files.push({ name: "README.md", data: `# AlgoArena AI Learning Coach reports\n\nSession ${X.sid}, room ${X.meta.code}, ${new Date(X.meta.createdAt).toISOString()}.\n\nThese reports are AI-generated interpretations of recorded session evidence. They are not measurements of ability and are kept separate from the research records.\n\nParticipants are identified by pid only; this archive contains no display names. A report that was generated more than once has one file per version (-v1, -v2, ...); v1 is the first ready version, and no version was overwritten.\n\nprovenance.csv lists each report version with its parent version, model, prompt version, evidence snapshot id (the first 16 hex digits of the SHA-256 of the evidence as sent), generation time and source. provenance.json adds the evidence itself, without display names.\n\n${missing ? missing + " participant report(s) were not ready at export time.\n" : ""}${X.ai._class && X.ai._class.status === "ready" ? "" : "The class report was not ready at export time.\n"}` });
   await saveFile(`algoarena-reports-${X.meta.code}-${X.sid}.zip`, makeZip(files));
 };
 ACT.aiView = (el) => { const a = S.sess.ai[el.dataset.uid]; S.openMd = { md: a.md, name: `AlgoArena report - ${a.name} (${a.pid}).md` }; openDialog(() => reportDialog(a.md, a)); };
@@ -2120,7 +2260,7 @@ async function importParticipantReports() {
     const pub = await dget(P.pub(p.uid)).catch(() => null); const rep = pub && pub.rep; if (!rep || rep.sid !== X.sid) continue;
     try { const o = await unseal(keys.priv, rep.sealed); if (!o || !o.md) continue;
       X.ai[p.uid] = { ...(X.ai[p.uid] || {}), uid: p.uid, pid: p.pid, name: p.name, kind: "personal", status: "ready", md: o.md, json: o.json || null, model: o.model || null, promptVersion: o.promptVersion || APP.personalPrompt, metricsHash: o.metricsHash || null, metricsSnapshot: o.snapshot || null, generatedAt: o.generatedAt || now(), generatedBy: "participant", words: words(o.md) };
-      await dset(`${P.sAi(X.sid)}/${p.uid}`, X.ai[p.uid]); } catch (e) { console.warn(e); }
+      X.ai[p.uid] = await keepReady(`${P.sAi(X.sid)}/${p.uid}`, null, X.ai[p.uid]); } catch (e) { console.warn(e); }
   }
   rerenderSess();
 }
@@ -2139,7 +2279,7 @@ function watchMyReport() {
 function reportPanel() {
   const p = S.play; const o = p.repOpen; const self = p.selfReport;
   const md = (self && self.md) || (o && o.md);
-  if (md) return `<div class="md" style="color:var(--stage-ink)">${mdToHtml(md)}</div><div class="row" style="margin-top:12px"><button class="btn primary" data-act="myDl">Download .md</button></div><p class="small muted">This report was written by AI from your recorded answers and timing. It's an interpretation, not a grade or a measurement. The host can see it.</p>`;
+  if (md) return `<div class="md" style="color:var(--stage-ink)">${mdToHtml(md)}</div><div class="row" style="margin-top:12px"><button class="btn primary" data-act="myDl">Download .md</button></div><p class="small muted">This report was written by AI from your recorded answers and timing. It's an interpretation, not a grade or a measurement. The host can see it. ${AI_CAUTION}</p>`;
   if (p.selfBusy) return `<h3>Your learning report</h3><p>Generating your report on this device…</p>`;
   if (p.rep && p.rep.status === "failed") return `<h3>Your learning report</h3><p>Report generation didn't finish.</p>${C.sample && o && o.snapshot ? '<button class="btn primary" data-act="mySelfGen">Generate my report</button>' : '<p class="muted small">The host can retry from their dashboard.</p>'}`;
   return `<h3>Your learning report</h3><p>Your AI learning report is being prepared from this session's results. It will appear here and under "My live reports" on Home. <span class="waiting-dots"><span></span><span></span><span></span></span></p>`;

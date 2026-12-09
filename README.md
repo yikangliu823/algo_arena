@@ -49,15 +49,29 @@ Stage B2 (this package): AI learning reports through a Cloud Function. See IMPRO
 ### Data model (Firestore paths)
 
 - `data/users/{uid}/**`: everything a user owns (profile, question sets, hosted sessions and their logs, keys, joined games, answer reviews). Private to that user.
+  Two parts of a hosted session have their own rules or layout (v1.2): the question snapshot
+  `profile/sessions/{sid}/content/{chunk}` is write-once, even for its owner (written when the room is created; an
+  identical rewrite is accepted so a retried write does not fail), and each participant's events are stored in
+  `profile/sessions/{sid}/events/{pid}` instead of one capped array on the session document.
 - `bank/{id}`, `meta/{id}`: built-in questions and metadata. Read by any signed-in user, written by admins listed in `meta/admins.uids`.
   Admins add, edit and delete single bank questions in the app (Built-in bank tab), so `bank/` in Firestore is the live
   bank and `data/bank.json` is the original 252-question import. Use "Download bank as JSON" for a backup; the
   same file loads back through "Replace or reload the built-in bank".
-- `rooms/{hostUid}`: the live room. Read by any signed-in user, written by the host. While a question is open it holds `shownSrv` (server time the question appeared), `readS` (reading seconds), `q.T` (answer seconds) and optionally `openNowSrv` (server time the host opened answers early). It never holds the correct option before the reveal.
+- `rooms/{hostUid}`: the live room. Read by its host and by members of its current session, written by the host;
+  rooms cannot be listed. It carries no per-player data (v1.2). While a question is open it holds `shownSrv` (server time the question appeared), `readS` (reading seconds), `q.T` (answer seconds) and optionally `openNowSrv` (server time the host opened answers early). It never holds the correct option before the reveal.
 - `rooms/{hostUid}/answers/{uid}_{sid}_{qIndex}`: a participant's first selection for a question; a change is
   `{uid}_{sid}_{qIndex}_c{n}` (n 1 to 20). Every selection is a create-only document, and the host counts the highest
   n. Fields: `uid, sid, q, ct` (sealed choice), `srv` (server timestamp), and optional client telemetry `mono` (ms from unlock to tap, from `performance.now()`), `localAt, offset, rtt, dev`, and `n` on a change.
 - `rooms/{hostUid}/r/{sid}_{uid}`: sealed AI-report delivery to one participant.
+- `rooms/{hostUid}/members/{uid}`: a player's membership in the current session, written by the player with the
+  room's current code and sid while the game is open. Knowing the room code is enough to join (no allowlist; see
+  Known limits).
+- `rooms/{hostUid}/priv/board`: the full board (every player's uid, score, last choice and time). Host only.
+- `rooms/{hostUid}/me/{uid}`: one player's own score and rank. Readable by that player and the host.
+- `codes/{CODE}`: names the host of a room code. Any signed-in user can look up one code; only its host writes it,
+  and codes cannot be listed.
+- `meta/lib`: the learning resource library AI reports may recommend from (`items`, plus `version`, `hash`,
+  `source` and `loadedAt` when an editor loaded it from a file). Admins only write it.
 - `pub/{uid}`: the participant's record for the game they are in (name, public key, `host`, `sid`, events). Read by the participant and by the host it names. Host queries must include `where("host", "==", hostUid)`.
 
 ### Answer window enforced by the rules
@@ -124,7 +138,8 @@ charges one unit of a daily quota, calls the Anthropic Messages API with the key
 - No token-consuming automatic retries: the page retries only HTTP 429 and 529 (the request was not processed). An unparseable reply marks that report failed (the host can retry it by hand), and a report over 400 words is shortened locally instead of asking the AI again.
 - Models by tier: quick claude-haiku-5-5, default claude-sonnet-5-5, complex claude-opus-5-5 (edit `DEFAULTS` in functions/coach-core.js).
 - Limits: prompt up to 24,000 characters, reply up to 1,200 tokens, 5 function instances. Personal reports are at most 400 words; the prompt's length limits (summary 50 words, lists of up to 3 items of 18 words) are set so the model's maximum output plus the fixed evidence and resource sections fits, so little generated text is thrown away.
-- Structured output: report requests name their kind (`personal` or `class`); the function asks for structured output (`output_config.format`) with a JSON schema defined on the server, and refuses a reply that does not parse to a JSON object. Sonnet 5.5 and Opus 5.5 reject a forced tool call, and structured outputs reject `maxItems`, so list lengths are described in the schema and trimmed by the page.
+- Structured output: every request must name its kind (`personal` or `class`), and a request without one is refused
+  before any quota or upstream call (v1.2), so the function never relays a free-form prompt; the function asks for structured output (`output_config.format`) with a JSON schema defined on the server, and refuses a reply that does not parse to a JSON object. Sonnet 5.5 and Opus 5.5 reject a forced tool call, and structured outputs reject `maxItems`, so list lengths are described in the schema and trimmed by the page.
 - What is sent to Anthropic: question text, the player's per-question correctness and timing, topic totals. Display names are not sent. Put this in the IRB consent text.
 - The call log (`aiLog`) keeps token counts, sizes and a hash, never the prompt or reply. `aiQuota` and `aiLog` are closed to all clients.
 
@@ -141,8 +156,37 @@ Without the Blaze plan, skip this section and set `coach: false` in `site/fireba
 Then add hosts in the Firestore console: document `meta/aiHosts`, field `uids` (array of uids). Set a spend limit in the
 Anthropic Console and a budget alert in Google Cloud Billing.
 
+### Research exports and study sessions (v1.2)
+
+- Export schema 6. questions.csv carries each question as played (label in the imported file, goal, explanation,
+  option feedback, references with URLs). sessions.csv adds `scoring_version` (`qhoot-score-v1` for the current
+  rule) and `is_rehearsal`. CSV cells that a spreadsheet would run as a formula are prefixed with an apostrophe; the
+  JSON export keeps raw values. The export's README.txt lists every column.
+- Rehearsals and tests: tick "Rehearsal or test session" on the launch screen. The session list and dashboard label
+  it, and exports mark it `is_rehearsal: true`, so it can be left out of study data.
+- The reports ZIP names every file by pseudonymous id (no display names) and keeps every report version: a ready AI
+  report is never overwritten.
+
+### Learning resource library
+
+AI reports may only recommend items from `meta/lib`; links the model writes itself are shown as plain text. In the
+Learning resources tab an editor adds one YouTube video at a time, or loads a whole library from a JSON file ("Load a
+library file"): a list of items, or `{"version": "...", "items": [...]}`, each with `id`, `title`, an `https://`
+`url` and `tags`, plus optional `kind` (video, web or pdf) and `verified`. Loading replaces the library; a file with
+any invalid item is refused as a whole. `data/AI_Resources.json` is a prepared draft (107 YouTube videos, one per
+CLRS 3rd edition algorithm or topic; links checked to exist, not watched or approved). Load it only after the PI
+approves it.
+
 ### Known limits
 
+- Joining needs only the room code (recorded deviation from M-02, owner decision 2026-12-08): a signed-in student who
+  learns the code can join; the host checks the roster in the lobby. A signed-in account without the code cannot read
+  or list any room.
+- Answer status (M-17, known limitation, owner decision 2026-12-08): after a player changes an answer the screen says
+  "Answer saved." before the database confirms the change, and after a reconnect the page knows the player answered
+  but not which option. The database record is correct: the last accepted selection counts.
+- Typing a room code right after the home screen opens can be lost: the screen re-renders once its lists finish
+  loading and clears the field. Retyping works.
 - `functions/index.js` and `functions/deps.js` are wired to firebase-functions and firebase-admin, which were not installable in the development sandbox. The logic in coach-core.js is unit-tested; the wiring is verified only once you run `npm test` and the functions emulator or a deploy.
 - Uploaded files (question images and reference files: png, jpeg, gif, webp, PDF, mp4, webm, text, markdown; at most
   20 MB) are readable by anyone who has the link, because `<img>` and `<video>` cannot send a sign-in token. Links are

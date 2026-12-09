@@ -51,6 +51,7 @@ test("I1 holds for generated cases (reference model vs emulator)", async () => {
     await env.withSecurityRulesDisabled(async (x) => {
       const admin = x.firestore();
       await setDoc(doc(admin, `rooms/${host}`), room);
+      await setDoc(doc(admin, `rooms/${host}/members/${me}`), { sid: "S", code: "C", at: 1 });
       if (c.exists) await setDoc(doc(admin, `rooms/${host}/answers/${id}`), { uid: me, sid: c.sid, q: c.q, ct: "x", srv: Timestamp.now() });
     });
     const data = { uid: author, sid: c.sid, q: c.q, ct: "sealed", srv: c.serverTime ? serverTimestamp() : Timestamp.fromMillis(Date.now()), mono: 100, dev: "d" };
