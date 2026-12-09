@@ -374,6 +374,11 @@ with sync_playwright() as pw:
     check("client-measured elapsed recorded alongside", all(isinstance(x["client_elapsed_ms"], int) and abs(x["client_elapsed_ms"] - x["elapsed_ms"]) < 700 for x in log["submissions"]), str([(x["client_elapsed_ms"], x["elapsed_ms"]) for x in log["submissions"]]))
     # The app uses JS Math.round (half up); Python's round() is half-to-even and disagreed whenever elapsed % 30 == 15.
     check("A's score follows the final answer's server elapsed time", s["A"]["correct"] and s["A"]["score"] == math.floor(500 + 500 * (1 - s["A"]["elapsed_ms"] / 15000) + 0.5), f'{s["A"]["score"]} at {s["A"]["elapsed_ms"]} ms')
+    # The 250 ms grace window after T: a correct answer in it counts (t is clamped to T, so 500 points), a later one
+    # times out, and the export notes say so.
+    g = H.evaluate("() => ({ t: [timing({ srv: 15100 }, 1, 0, 15000, 1), timing({ srv: 15300 }, 1, 0, 15000, 1)].map((x) => [x.ok, x.to, x.el]), note: TIMESTAMP_SEMANTICS.scoring })")
+    check("a correct answer 100 ms after T counts, one 300 ms after T times out, and the export notes match",
+          g["t"] == [[True, False, 15100], [False, True, 15300]] and "after T has t clamped to T and scores 500" in g["note"], str(g))
     check("log uses the server open time", log["answers_open_at_ms"] - log["shown_at_ms"] == 3000 and log["shown_at_ms"] == ms(r["shownSrv"]))
     A.wait_for_selector(".feedback-big", timeout=4000)
     check("A sees Correct", "Correct" in A.inner_text(".feedback-big"))

@@ -264,7 +264,7 @@ block("const TIMESTAMP_SEMANTICS = {", "\n};\n",
       "  clock_offset_ms: \"Not used by this version (null).\",\n"
       "  submitted_before_open: \"Always false in this version: the database refuses answers before answers open.\",\n"
       "  host_observed_at_ms: \"Host device clock when the host first received the submission; an upper bound that includes sync latency.\",\n"
-      "  scoring: \"Correct and within T after answers open: round(500 + 500·(1 − min(t,T)/T)); otherwise 0. The database accepts answers until T plus 250 ms after answers open.\",\n"
+      "  scoring: \"Correct: round(500 + 500·(1 − min(t,T)/T)), 500 to 1000 points; wrong or no answer: 0. The database accepts answers until T plus 250 ms after answers open, to allow for network delay; a correct answer that arrives after T has t clamped to T and scores 500.\",\n"
       "};\n",
       "semantics")
 rep('"elapsed_ms", "submitted_before_open", "timing_source",', '"elapsed_ms", "client_elapsed_ms", "submitted_before_open", "timing_source",', "cols_sub")
