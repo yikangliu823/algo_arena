@@ -45,8 +45,8 @@ question drafting (v1.1) is live for admins and AI hosts. Next: M8 needs the cla
 - Release v1.2 for the QHoot study (2026-12-08, branch `release/v1.2`): room privacy, `coach` requires a report kind,
   report versions, curated library only (with JSON library load), host control fixes, per-participant events, import
   keeps all trial fields, export schema 6 (scoring version, rehearsal flag), write-once session content, study
-  information link and AI caution. See IMPROVEMENT_LOG.md. Firestore rules and the `coach` function must be deployed
-  together, before the site.
+  information link and AI caution. See IMPROVEMENT_LOG.md. Firestore rules and the `coach` function were deployed
+  together on 2026-12-08, then the site was released by merging pull request 5.
 
 ## Backlog (not scheduled)
 - QHoot M-49: deployment rehearsal on the public URL with up to 12 synthetic students, marked as a rehearsal; record
