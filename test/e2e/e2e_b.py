@@ -134,6 +134,17 @@ with sync_playwright() as pw:
         H.evaluate("(n) => { S.profile.displayName = n; rerender(); }", name0)
         return dims
     LONG_NAME = "Maria Fernanda Gonzalez-Rodriguez"
+
+    # Field grid alignment, measured with the host frame at a desktop width (1440 px): the last id is the field with a
+    # hint line, and every field whose label starts on its grid row must have its input at the same height. Fails if no
+    # other field shares the row, so the check cannot pass vacuously.
+    def grid_inputs_aligned(ids):
+        return page.evaluate("""async (ids) => { const f = document.querySelector('iframe[name="host"]'); f.style.width = "1440px";
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const r = ids.map((id) => { const i = f.contentDocument.getElementById(id);
+              return [Math.round(i.closest("label").getBoundingClientRect().top), Math.round(i.getBoundingClientRect().top), id]; });
+            f.style.width = ""; const h = r[r.length - 1]; const row = r.filter((x) => x[0] === h[0]);
+            return { ok: row.length > 1 && row.every((x) => x[1] === h[1]), row }; }""", ids)
     dims = page_width_at("host", 375)
     check("at 375 px the signed-in home screen does not scroll sideways", dims[0] <= dims[1], str(dims))
     dims = host_width_with_name(LONG_NAME)
@@ -148,6 +159,8 @@ with sync_playwright() as pw:
     dims = host_width_with_name(LONG_NAME)
     check("at 375 px the set editor does not scroll sideways, even with a long display name", dims[0] <= dims[1], str(dims))
     H.click('[data-act="editQ"][data-i="0"]'); H.wait_for_selector("#q_img", state="attached", timeout=4000)
+    al = grid_inputs_aligned(["q_topic", "q_sub", "q_diff", "q_src", "q_time"])
+    check("in the question editor the Time limit input lines up with the inputs beside it, its hint below", al["ok"], str(al))
     H.set_input_files("#q_img", files=[{"name": "q1.png", "mimeType": "image/png", "buffer": PNG}])
     H.wait_for_selector('img[alt="Prompt image"]', timeout=6000)
     src = H.get_attribute('img[alt="Prompt image"]', "src")
@@ -663,6 +676,8 @@ with sync_playwright() as pw:
     # Library file (M-13, M-14): an editor replaces the whole library from JSON; a file with one bad item is refused whole.
     H.click('[data-act="home"]'); H.wait_for_selector('[data-act="tab"][data-tab="lib"]', timeout=8000); H.click('[data-act="tab"][data-tab="lib"]')
     H.wait_for_selector('input[data-up="lib"]', state="attached", timeout=8000)
+    al = grid_inputs_aligned(["lt", "lu", "lk"])
+    check("in Add a video the Topic keywords input lines up with Title and YouTube URL, its hint below", al["ok"], str(al))
     lib0 = get("meta/lib")
     bad = {"version": "x", "items": [{"id": "ok1", "title": "A", "url": "https://example.org/a", "tags": "graph"},
                                      {"id": "bad2", "title": "B", "url": "http://example.org/b", "tags": "graph"}]}
