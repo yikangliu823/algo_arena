@@ -669,6 +669,11 @@ rep(".btn{white-space:nowrap}\n",
     ".btn.big{white-space:normal;text-wrap:balance;text-align:center}\n"
     "@media (max-width:640px){.item{flex-wrap:wrap}.item .grow{flex-basis:100%}}\n"
     "@media (max-width:420px){.wordmark .mk{display:none}}\n", "phone_fit_css")
+# A hint between a field's label and its input pushed that input one line below its neighbors in a field grid (Time
+# limit in the question editor, Topic keywords in Add a video). Inside .fgrid the hint now shows under the input, so the
+# inputs line up; the markup order, and so what a screen reader reads, is unchanged (owner decision, 2026-12-09).
+rep("label.f span.hint{font-weight:400;color:var(--muted);font-size:.85rem}",
+    "label.f span.hint{font-weight:400;color:var(--muted);font-size:.85rem}.fgrid label.f span.hint{order:1}", "fgrid_hint_below")
 
 # Northeastern email sign-in (owner, 2026-11-09; preview approved): students get a Firebase sign-in link at their
 # @northeastern.edu address; Google stays behind "Other sign-in options" for hosts and guests. The email field shows
