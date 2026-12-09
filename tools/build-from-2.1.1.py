@@ -751,6 +751,435 @@ rep("@media (max-width:420px){.wordmark .mk{display:none}}\n",
     ".btn.gbtn{background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:600}\n",
     "email_gate_css")
 
+# Room privacy (release v1.2, requirement M-02; owner decision 2026-12-08, option b). 2.1.1 kept the whole board in
+# rooms/{host}, readable by every signed-in account, so any student could read every player's uid, last choice and
+# response time. The room now holds only what every member may see; the board moves to rooms/{host}/priv/board (host
+# only) and each player gets their own score and rank in rooms/{host}/me/{uid}. A room code no longer comes from a
+# query over all rooms: codes/{CODE} names the host, and a player becomes a member of that session by writing
+# rooms/{host}/members/{uid} with the room's current code and sid, which firestore.rules checks. Knowing the code is
+# still enough to join (owner decision: no allowlist).
+rep('room: (h) => `rooms/${h}`,',
+    'room: (h) => `rooms/${h}`, code: (c) => `codes/${c}`, member: (h, u) => `rooms/${h}/members/${u}`, mine: (h, u) => `rooms/${h}/me/${u}`, hostBoard: (h) => `rooms/${h}/priv/board`,',
+    "privacy_paths")
+rep('for (let k = 0; k < 6; k++) { code = roomCode(); const clash = await dlist("rooms", (q) => q.where("code", "==", code)); if (!clash.some((r) => r.status !== "ended")) break; }',
+    'for (let k = 0; k < 6; k++) { code = roomCode(); const c = await dget(P.code(code)); if (!c || c.hostId === S.uid) break; }',
+    "privacy_code_clash")
+rep("  await dset(P.room(S.uid), room);\n  S.host = {",
+    "  await roomPut(room); await dset(P.code(code), { hostId: S.uid, sid, at: now() });\n  S.host = {", "privacy_create")
+rep("  const prev = await dget(P.room(S.uid));\n", "  const prev = await hostRoomGet();\n", "privacy_create_prev")
+rep("if (!d || d.sid !== H.sid) return; if (!H.pendingWrite) H.room = d; hostChanged();",
+    "if (!d || d.sid !== H.sid) return; if (!H.pendingWrite) H.room = { ...d, board: H.room.board }; hostChanged();",
+    "privacy_host_snapshot")
+rep("  try { await dset(P.room(S.uid), full); const fresh = await dget(P.room(S.uid)); if (fresh && fresh.v === full.v) H.room = fresh; } finally { H.pendingWrite = false; }",
+    "  const { board, ...shared } = full;\n"
+    "  try {\n"
+    "    // Scores before the room: a player who sees the reveal can already read their own result.\n"
+    "    if (\"board\" in patch) { await dset(P.hostBoard(S.uid), { sid: full.sid, board, boardAsOf: full.boardAsOf }); await putPlayerScores(full.sid, board, full.boardAsOf); }\n"
+    "    await dset(P.room(S.uid), shared); const fresh = await dget(P.room(S.uid)); if (fresh && fresh.v === full.v) H.room = { ...fresh, board };\n"
+    "  } finally { H.pendingWrite = false; }",
+    "privacy_host_write")
+rep("async function hostWrite(patch) {",
+    "async function roomPut(full) {\n"
+    "  const { board, ...shared } = full;\n"
+    "  if (board) await dset(P.hostBoard(S.uid), { sid: full.sid, board, boardAsOf: full.boardAsOf ?? -1 });\n"
+    "  await dset(P.room(S.uid), shared);\n"
+    "}\n"
+    "/** The host's room with its private board merged back in. */\n"
+    "async function hostRoomGet() {\n"
+    "  const r = await dget(P.room(S.uid)); if (!r) return r;\n"
+    "  const b = await dget(P.hostBoard(S.uid));\n"
+    "  return { ...r, board: b && b.sid === r.sid ? b.board : {} };\n"
+    "}\n"
+    "async function putPlayerScores(sid, board, asOf) {\n"
+    "  const rows = rankList(board, hostName);\n"
+    "  await Promise.all(rows.map((x) => dset(P.mine(S.uid, x.uid), { sid, asOf, b: board[x.uid], rank: x.rank, n: rows.length })));\n"
+    "}\n"
+    "async function hostWrite(patch) {",
+    "privacy_helpers")
+rep('  await dset(P.room(S.uid), { ...clone(room), status: "ended", endedAt, v: (room.v || 0) + 1 });',
+    '  await roomPut({ ...clone(room), status: "ended", endedAt, v: (room.v || 0) + 1 }); ddel(P.code(room.code)).catch(() => {});',
+    "privacy_finish")
+rep("    const r = await dget(P.room(S.uid));\n    if (r && r.status !== \"ended\"",
+    "    const r = await hostRoomGet();\n    if (r && r.status !== \"ended\"", "privacy_auto_resume")
+rep("await dset(P.room(S.uid), { ...S.host.room, v: (r.v || 0) + 1 });", "await roomPut({ ...S.host.room, v: (r.v || 0) + 1 });",
+    "privacy_takeover")
+rep('''    const rooms = (await dlist("rooms", (q) => q.where("code", "==", code))).filter((r) => r.status !== "ended").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (!rooms.length) { btn.disabled = false; return toast(`No open game uses code ${code}. Check the code on the screen.`); }
+    if (rooms[0].hostId === S.uid) { btn.disabled = false; return toast("You're the host of this game. Use Resume hosting instead."); }
+    await enterRoom(rooms[0], true);''',
+    '''    const c = await dget(P.code(code));
+    if (c && c.hostId === S.uid) { btn.disabled = false; return toast("You're the host of this game. Use Resume hosting instead."); }
+    const room = c ? await joinByCode(c, code) : null;
+    if (!room) { btn.disabled = false; return toast(`No open game uses code ${code}. Check the code on the screen.`); }
+    await enterRoom(room, true);''', "privacy_join")
+rep("async function ensureMyKey() {",
+    "/** Membership is refused unless the code and sid are the room's current ones and the game has not ended. */\n"
+    "async function joinByCode(c, code) {\n"
+    "  try { await dset(P.member(c.hostId, S.uid), { sid: c.sid, code, at: now() }); }\n"
+    "  catch (e) { if (e && e.code === \"permission-denied\") return null; throw e; }\n"
+    "  const r = await dget(P.room(c.hostId));\n"
+    "  return r && r.sid === c.sid && r.status !== \"ended\" ? r : null;\n"
+    "}\n"
+    "async function ensureMyKey() {", "privacy_join_fn")
+rep("  S.play.unsubs.push(DB.doc(pubPath).onSnapshot((s) => { if (s.exists && S.play) { S.play.me = s.data(); } }, () => {}));\n",
+    "  S.play.unsubs.push(DB.doc(pubPath).onSnapshot((s) => { if (s.exists && S.play) { S.play.me = s.data(); } }, () => {}));\n"
+    "  S.play.unsubs.push(DB.doc(P.mine(room.hostId, S.uid)).onSnapshot((s) => { const p = S.play; if (!s.exists || !p) return; const m = s.data();\n"
+    "    if (m.sid !== p.sid || (p.mine && m.asOf < p.mine.asOf)) return; p.mine = m; if (p.room) p.room = withMine(p.room); if (S.view === \"play\") rerender(); }, () => {}));\n",
+    "privacy_mine_listener")
+rep("function onPlayRoom(d) {\n  const p = S.play; if (!p || d.sid !== p.sid) return; const prev = p.room;",
+    "/** The player's own board entry, from rooms/{host}/me/{uid}; the room itself carries no board. */\n"
+    "function withMine(d) { const m = S.play && S.play.mine; return { ...d, board: m && m.sid === d.sid && m.b ? { [S.uid]: m.b } : {} }; }\n"
+    "/** A reveal or the end waits for this player's score document, which the host writes before the room. */\n"
+    "function onPlayRoom(d) {\n"
+    "  const p = S.play; if (!p || d.sid !== p.sid) return;\n"
+    "  const stale = (d.status === \"reveal\" || d.status === \"ended\") && d.boardAsOf >= 0 && !(p.mine && p.mine.sid === d.sid && p.mine.asOf >= d.boardAsOf);\n"
+    "  if (!stale) return onPlayRoomNow(withMine(d));\n"
+    "  p.pendingRoom = d; if (p.mineFetch) return;\n"
+    "  p.mineFetch = dget(P.mine(d.hostId, S.uid)).catch(() => null).then((m) => {\n"
+    "    p.mineFetch = null; if (m && m.sid === p.sid && !(p.mine && m.asOf < p.mine.asOf)) p.mine = m;\n"
+    "    const r = p.pendingRoom; p.pendingRoom = null; if (r && S.play === p) onPlayRoomNow(withMine(r));\n"
+    "  });\n"
+    "}\n"
+    "function onPlayRoomNow(d) {\n  const p = S.play; if (!p || d.sid !== p.sid) return; const prev = p.room;",
+    "privacy_play_room")
+rep('function myRank(r) { const rows = rankList(r.board, () => ""); const me = rows.find((x) => x.uid === S.uid); return { me, n: rows.length }; }',
+    'function myRank(r) { const m = S.play && S.play.mine; return m && m.sid === r.sid && m.b ? { me: { ...m.b, rank: m.rank }, n: m.n } : { me: null, n: 0 }; }',
+    "privacy_my_rank")
+
+# Report versions (release v1.2, M-25; owner decision 2026-12-08): a ready AI report is never overwritten. Every
+# ready result is also written to <report path>/versions/v<n> with its parent version, and the report document
+# mirrors the newest. Regenerating a ready report records its progress in `regen` and leaves the ready text in place,
+# so a failed regeneration no longer erases it. AI_BUSY allows one generation per report at a time (2.1.1 could run
+# two when "Retry" or "Generate missing" was clicked during a run).
+block("async function runPersonal(X, part) {", "  rerenderSess();\n}\n", r"""const AI_BUSY = new Set();
+async function keepReady(path, prior, rec) {
+  const pv = prior ? prior.version || 1 : 0;
+  if (prior && !prior.version) await dset(`${path}/versions/v1`, { ...prior, version: 1, parentVersion: null });
+  const doc = { ...rec, version: pv + 1, parentVersion: pv || null };
+  await dset(`${path}/versions/v${doc.version}`, doc); await dset(path, doc); return doc;
+}
+async function runPersonal(X, part) {
+  const path = `${P.sAi(X.sid)}/${part.uid}`; const busy = X.sid + ":" + part.uid; if (AI_BUSY.has(busy)) return; AI_BUSY.add(busy);
+  const prior = X.ai[part.uid] && X.ai[part.uid].status === "ready" ? X.ai[part.uid] : null;
+  try {
+    const snap = personalSnapshot(X, part); const cands = candidatesFor(snap); const hash = (await sha256hex(JSON.stringify(snap))).slice(0, 16);
+    const base = { uid: part.uid, pid: part.pid, name: part.name, kind: "personal", promptVersion: APP.personalPrompt, metricsHash: hash, metricsSnapshot: snap, candidates: cands.map((c) => c.id), attempts: ((X.ai[part.uid] && X.ai[part.uid].attempts) || 0) + 1 };
+    if (prior) { X.ai[part.uid] = { ...prior, regen: { status: "generating", startedAt: now() } }; await dupd(path, { regen: X.ai[part.uid].regen }); }
+    else { X.ai[part.uid] = { ...base, status: "generating", startedAt: now() }; await dset(path, X.ai[part.uid]); await deliverReport(X.sid, part, { status: "pending", snapshot: snap, candidates: cands }).catch(() => {}); }
+    rerenderSess();
+    try {
+      if (!C.sample) throw new Error("AI service unavailable in this view.");
+      const g = await generatePersonal(snap, cands);
+      X.ai[part.uid] = await keepReady(path, prior, { ...base, status: "ready", md: g.md, json: g.json, resources: g.resources, words: g.words, model: g.model, modelTier: g.tier, generatedAt: now(), generatedBy: "host" });
+      await deliverReport(X.sid, part, { status: "ready", md: g.md, snapshot: snap, candidates: cands, provenance: { model: g.model, promptVersion: APP.personalPrompt, generatedAt: X.ai[part.uid].generatedAt, version: X.ai[part.uid].version } }).catch(() => {});
+    } catch (e) {
+      const error = (e && (e.code || e.message)) || String(e);
+      if (prior) { X.ai[part.uid] = { ...prior, regen: { status: "failed", error, failedAt: now() } }; await dupd(path, { regen: X.ai[part.uid].regen }).catch(() => {}); }
+      else { X.ai[part.uid] = { ...base, status: "failed", error, failedAt: now() }; await dset(path, X.ai[part.uid]).catch(() => {}); await deliverReport(X.sid, part, { status: "failed", snapshot: snap, candidates: cands }).catch(() => {}); }
+    }
+  } finally { AI_BUSY.delete(busy); }
+  rerenderSess();
+}
+""", "versions_personal")
+rep("""  X.ai._class = { ...base, status: "generating", startedAt: now() }; await dset(path, X.ai._class); rerenderSess();
+  try {
+""", """  const prior = X.ai._class && X.ai._class.status === "ready" ? X.ai._class : null; const busy = X.sid + ":_class"; if (AI_BUSY.has(busy)) return; AI_BUSY.add(busy);
+  try {
+    if (prior) { X.ai._class = { ...prior, regen: { status: "generating", startedAt: now() } }; await dupd(path, { regen: X.ai._class.regen }); }
+    else { X.ai._class = { ...base, status: "generating", startedAt: now() }; await dset(path, X.ai._class); }
+    rerenderSess();
+""", "versions_class_start")
+rep("""    X.ai._class = { ...base, status: "ready", md, json: j, model: r.model, modelTier: r.tier, generatedAt: now(), words: words(md) };
+  } catch (e) { X.ai._class = { ...base, status: "failed", error: (e && (e.code || e.message)) || String(e) }; }
+  await dset(path, X.ai._class).catch(() => {}); rerenderSess();
+}""", """    X.ai._class = await keepReady(path, prior, { ...base, status: "ready", md, json: j, model: r.model, modelTier: r.tier, generatedAt: now(), words: words(md) });
+  } catch (e) {
+    const error = (e && (e.code || e.message)) || String(e);
+    if (prior) { X.ai._class = { ...prior, regen: { status: "failed", error, failedAt: now() } }; await dupd(path, { regen: X.ai._class.regen }).catch(() => {}); }
+    else { X.ai._class = { ...base, status: "failed", error }; await dset(path, X.ai._class).catch(() => {}); }
+  } finally { AI_BUSY.delete(busy); }
+  rerenderSess();
+}""", "versions_class_end")
+rep("      await dset(`${P.sAi(X.sid)}/${p.uid}`, X.ai[p.uid]); } catch (e) { console.warn(e); }",
+    "      X.ai[p.uid] = await keepReady(`${P.sAi(X.sid)}/${p.uid}`, null, X.ai[p.uid]); } catch (e) { console.warn(e); }", "versions_import")
+
+# Reports ZIP without names (release v1.2, M-38; owner decision 2026-12-08). 2.1.1 named each file and report heading
+# after the player and kept display_name in provenance.json. The ZIP now uses the pid throughout, and it carries every
+# report version (M-25, M-37) with version and parent_version columns. Single-report downloads on the dashboard keep
+# the name, for the host's own use.
+block("ACT.aiBatch = async () => {", "  await saveFile(`algoarena-reports-${X.meta.code}-${X.sid}.zip`, makeZip(files));\n};", r"""ACT.aiBatch = async () => {
+  const X = S.sess; const files = []; const prov = [];
+  const unnamed = (md, p) => p && p.name ? String(md || "").replace(/^# Learning report: .*$/m, "# Learning report: " + p.pid) : md;
+  const noName = (ev) => { if (!ev || typeof ev !== "object") return ev; const { display_name, ...rest } = ev; return rest; };
+  const row = (a, kind, pid) => ({ kind, pid, version: a.version || 1, parent_version: a.parentVersion ?? null, model: a.model || null, model_tier: a.modelTier || null, prompt_version: a.promptVersion || null,
+    evidence_snapshot: a.metricsHash || null, generated_at: a.generatedAt ? new Date(a.generatedAt).toISOString() : null, generated_by: a.generatedBy || null,
+    words: a.words ?? null, resources: (a.resources || []).join(" "), evidence: noName(a.metricsSnapshot) || null });
+  const versionsOf = async (key, a) => { if (!a || a.status !== "ready") return []; if (!a.version || a.version === 1) return [a];
+    const v = await dlist(`${P.sAi(X.sid)}/${key}/versions`).catch(() => []); return v.length ? v.sort((x, y) => (x.version || 0) - (y.version || 0)) : [a]; };
+  let ready = 0;
+  for (const p of X.meta.participants || []) {
+    const vs = await versionsOf(p.uid, X.ai[p.uid]); if (vs.length) ready++;
+    for (const a of vs) { files.push({ name: `reports/${safeName(p.pid)}${vs.length > 1 ? "-v" + (a.version || 1) : ""}.md`, data: unnamed(a.md, p) }); prov.push(row(a, "personal", p.pid)); }
+  }
+  const cvs = await versionsOf("_class", X.ai._class);
+  for (const a of cvs) { files.push({ name: `class-report${cvs.length > 1 ? "-v" + (a.version || 1) : ""}.md`, data: a.md }); prov.push(row(a, "class", null)); }
+  const missing = (X.meta.participants || []).length - ready;
+  files.push({ name: "provenance.csv", data: csv(prov, ["kind", "pid", "version", "parent_version", "model", "model_tier", "prompt_version", "evidence_snapshot", "generated_at", "generated_by", "words", "resources"]) });
+  files.push({ name: "provenance.json", data: JSON.stringify({ session_id: X.sid, reports: prov }, null, 1) });
+  files.push({ name: "README.md", data: `# AlgoArena AI Learning Coach reports\n\nSession ${X.sid}, room ${X.meta.code}, ${new Date(X.meta.createdAt).toISOString()}.\n\nThese reports are AI-generated interpretations of recorded session evidence. They are not measurements of ability and are kept separate from the research records.\n\nParticipants are identified by pid only; this archive contains no display names. A report that was generated more than once has one file per version (-v1, -v2, ...); v1 is the first ready version, and no version was overwritten.\n\nprovenance.csv lists each report version with its parent version, model, prompt version, evidence snapshot id (the first 16 hex digits of the SHA-256 of the evidence as sent), generation time and source. provenance.json adds the evidence itself, without display names.\n\n${missing ? missing + " participant report(s) were not ready at export time.\n" : ""}${X.ai._class && X.ai._class.status === "ready" ? "" : "The class report was not ready at export time.\n"}` });
+  await saveFile(`algoarena-reports-${X.meta.code}-${X.sid}.zip`, makeZip(files));
+};""", "zip_versions_no_names")
+
+# Host controls (release v1.2, M-18 and M-20; owner decision 2026-12-08). "Next" ignores a second click while the
+# first is still writing: 2.1.1 could move past a question on a quick double click. "End game" during a question first
+# closes and reveals it, so the question in progress is scored and kept, and an early end is logged as ended_early.
+rep("ACT.hNext = async () => { const H = S.host; const i = H.room.qIndex + 1; if (i < H.qs.length) await showQuestion(i); else await ACT.hEnd(null, true); };",
+    "ACT.hNext = async () => { const H = S.host; if (H.advancing) return; H.advancing = true;\n"
+    "  try { const i = H.room.qIndex + 1; if (i < H.qs.length) await showQuestion(i); else await ACT.hEnd(null, true); } finally { H.advancing = false; } };",
+    "next_guard")
+rep('askConfirm("End the game now for everyone? Questions not yet played are skipped.", "End game", true))) return;',
+    'askConfirm("End the game now for everyone? The current question is revealed and scored first; questions not yet played are skipped.", "End game", true))) return;',
+    "end_confirm_text")
+rep("""  await finishSession(H.room, false);
+};
+ACT.hDash = """, """  if (natural !== true) {
+    const q = H.room.qIndex; if (q >= 0 && (H.room.status === "question" || H.room.status === "closed")) await ACT.hReveal(null);
+    hostEvent("ended_early", { q, played: H.room.boardAsOf + 1, of: H.qs.length });
+  }
+  await finishSession(H.room, false);
+};
+ACT.hDash = """, "end_reveals_first")
+
+# AI resource candidates (release v1.2, M-14; owner decision 2026-12-08). The library is only what the admins loaded
+# into meta/lib (for the trial, the instructor-approved list); the seven built-in videos are no longer merged in.
+# A resource that matches none of the player's evidence is not offered, the report no longer falls back to the first
+# candidate when the model picks none, and links in the model's own text are shown as plain text, so every link in a
+# report comes from the library. No prompt text changes.
+block("const CURATED = [", "];\n", "", "lib_no_builtins")
+rep("function libItems() { return [...CURATED, ...((S.lib && S.lib.items) || [])]; }",
+    'function libItems() { return ((S.lib && S.lib.items) || []).filter((r) => r && r.id && /^https:\\/\\//.test(r.url || "")); }', "lib_items")
+rep("""<td>${CURATED.some((c) => c.id === r.id) ? '<span class="muted small">Built in</span>' : `<button class="btn sm danger" data-act="libDel" data-id="${esc(r.id)}">Remove</button>`}</td>""",
+    """<td><button class="btn sm danger" data-act="libDel" data-id="${esc(r.id)}">Remove</button></td>""", "lib_table_row")
+rep("const tg = r.tags.toLowerCase().split(", "const tg = String(r.tags || \"\").toLowerCase().split(", "lib_rank_tags")
+rep(".sort((a, b) => b.s - a.s).slice(0, k).map((x) => ({ ...x.r, score: x.s }));",
+    ".filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, k).map((x) => ({ ...x.r, score: x.s }));", "lib_rank_positive")
+rep(" res = [...new Map(res.map((x) => [x.id, x])).values()].slice(0, 3); if (!res.length) res = cands.slice(0, 1); return res; };",
+    " res = [...new Map(res.map((x) => [x.id, x])).values()].slice(0, 3); return res; };", "lib_no_fallback")
+rep("function composePersonal(snap, j, res) {\n  const L = (a) => (Array.isArray(a) ? a : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 3);\n"
+    "  const parts = { summary: String(j.performance_summary || \"\").trim(),",
+    "/** Model text keeps a link's words but not its target: report links come only from the resource library. */\n"
+    "const noLinks = (x) => String(x ?? \"\").replace(/\\[([^\\]]*)\\]\\([^)]*\\)/g, \"$1\");\n"
+    "function composePersonal(snap, j, res) {\n  const L = (a) => (Array.isArray(a) ? a : []).map((x) => noLinks(x).trim()).filter(Boolean).slice(0, 3);\n"
+    "  const parts = { summary: noLinks(j.performance_summary).trim(),", "report_no_model_links")
+rep('    "## Learning resources (curated library)", ...res.map((r) => `- [${r.title}](${r.url})`)].filter((x) => x !== "").join("\\n");',
+    '    ...(res.length ? ["## Learning resources (curated library)", ...res.map((r) => `- [${r.title}](${r.url})`)] : [])].filter((x) => x !== "").join("\\n");',
+    "report_resources_optional")
+rep("const L = (a) => (Array.isArray(a) ? a : []).map(String).filter(Boolean).slice(0, 4);",
+    "const L = (a) => (Array.isArray(a) ? a : []).map(noLinks).filter(Boolean).slice(0, 4);", "class_no_model_links_list")
+rep('"## AI interpretation", String(j.overview || ""),', '"## AI interpretation", noLinks(j.overview),', "class_no_model_links_overview")
+
+# Participant events, one document per participant (release v1.2, M-37; owner decision 2026-12-08). 2.1.1 kept every
+# participant's events in one array on the session document, cut to the last 4,000, so with 50 players the earliest
+# events were lost and the document could near Firestore's 1 MiB limit. Each participant's events now go to
+# sessions/<sid>/events/<pid> ({pid, sid, events, late}); the session id is in the path and in every export row.
+# A device keeps up to 1,000 events per session (was 400). Sessions saved by earlier builds keep their arrays and still
+# load. loadSessionData rebuilds meta.participantEvents and meta.lateEvents, so the export code is unchanged.
+rep("const MAX_EVENTS = 400;", "const MAX_EVENTS = 1000;", "events_cap")
+
+# Links on the dark stage (release v1.2; owner request 2026-12-08). They used --brand, 1.5:1 to 2.2:1 against the
+# stage backgrounds; #B9D3FF measures 7.8:1 or more on --stage, --stage-2 and stage panels in both themes, and the
+# underline keeps links distinct from body text. Buttons keep their own colors (.stage .btn is more specific).
+rep(".stage .muted{color:var(--stage-muted)}", ".stage .muted{color:var(--stage-muted)}\n.stage a{color:#B9D3FF;text-decoration:underline}", "stage_link_contrast")
+
+# Study information and AI-report caution (release v1.2; owner approval 2026-12-08, option A). The join tile links the
+# IRB-approved study information (Students section, a view-only Google Doc the owner maintains), and both places a
+# student reads their own report repeat one sentence from its Risks paragraph. The join and lobby notices are unchanged.
+rep("const NEU_DOMAIN = ", "const STUDY_INFO_URL = \"https://docs.google.com/document/d/1QRinrzUdTy6GWB_7RnLM2zMooF_lh6soGCuvGA50sQk/edit?usp=sharing\";\n"
+    "const AI_CAUTION = \"AI advice can be wrong. You may ask course staff about feedback.\";\nconst NEU_DOMAIN = ", "study_info_consts")
+rep("""an AI-generated learning report for this session.</span></label>
+      <button class="btn primary big" data-act="join">Join game</button>""",
+    """an AI-generated learning report for this session.</span></label>
+      <p class="small muted" style="margin:0"><a href="${STUDY_INFO_URL}" target="_blank" rel="noopener noreferrer">Study information</a> (opens in a new tab)</p>
+      <button class="btn primary big" data-act="join">Join game</button>""", "join_study_info_link")
+rep("It's an interpretation, not a grade or a measurement. The host can see it.</p>`;",
+    "It's an interpretation, not a grade or a measurement. The host can see it. ${AI_CAUTION}</p>`;", "report_panel_caution")
+rep(': "Generated"}${a.words ? ", " + a.words + " words" : ""}.</p>` : ""}</div>`;',
+    ': "Generated"}${a.words ? ", " + a.words + " words" : ""}.</p>` : `<p class="small muted" style="margin-top:14px">${AI_CAUTION}</p>`}</div>`;', "my_report_caution")
+
+# Accuracy labels (release v1.2, M-29, M-31; owner approval 2026-12-08). The live dashboard and the class report count
+# each player's counted (last) answer, so they read "final-answer accuracy" and state the denominator. The session
+# page's figure uses each player's first selection and keeps the label "First-attempt accuracy".
+rep('${rv ? pct(rv.stats.correct, n) : "After reveal"}</b><small>First-attempt accuracy, this question</small>',
+    '${rv ? pct(rv.stats.correct, n) : "After reveal"}</b><small>Final-answer accuracy, this question${rv ? `: ${rv.stats.correct} of ${n} players` : ""}</small>', "label_final_this_q")
+rep("<b>${pct(totC, totN)}</b><small>First-attempt accuracy, all revealed</small>",
+    "<b>${pct(totC, totN)}</b><small>Final-answer accuracy, all revealed: ${totC} of ${totN} answers</small>", "label_final_all")
+rep("overall first-attempt accuracy ${pct(perQ.reduce((a, p) => a + p.correct, 0), perQ.reduce((a, p) => a + p.n, 0))}.`,",
+    "overall final-answer accuracy ${pct(perQ.reduce((a, p) => a + p.correct, 0), perQ.reduce((a, p) => a + p.n, 0))} (${perQ.reduce((a, p) => a + p.correct, 0)} correct of ${perQ.reduce((a, p) => a + p.n, 0)} questions shown).`,", "label_final_class")
+
+# Question import keeps every field of the trial format (release v1.2, M-10, M-11, M-13; owner decision 2026-12-08:
+# no strict mode, only stop the silent drops). Feedback written inside option objects ({text, feedback}) is read, a
+# question's goal and its label in the file (label, source_label, or the file's own id such as "G1") are kept, and
+# imported or newly added links must use https. Sets saved earlier still play: the https check is not part of validateQ.
+# A reference whose URL is not http(s), such as javascript:, is shown as text and never as a link.
+rep("  let fb = o.optionFeedback || o.feedback || o.option_feedback || (Array.isArray(o.choices) ? o.choices.map((c) => c && c.feedback) : null) || [];\n  if (!Array.isArray(fb)) fb = [];\n",
+    "  const optObj = (a) => (Array.isArray(a) && a.some((x) => x && typeof x === \"object\") ? a.map((x) => (x && typeof x === \"object\" ? x.feedback : \"\")) : null);\n"
+    "  const fb = [o.optionFeedback, o.feedback, o.option_feedback, optObj(o.options), optObj(o.choices)].find(Array.isArray) || [];\n", "import_option_feedback")
+rep("    chapter: o.chapter != null ? Number(o.chapter) : null,\n    order: idx ?? 0,\n",
+    "    chapter: o.chapter != null ? Number(o.chapter) : null,\n"
+    "    goal: String(o.goal ?? \"\"), sourceLabel: String(o.label ?? o.source_label ?? o.id ?? o.question_id ?? \"\"),\n"
+    "    order: idx ?? 0,\n", "import_goal_label")
+rep("function validateQ(q) {\n",
+    "/** Links in an imported or newly added question must use https (M-13); uploaded files and text notes have no URL. */\n"
+    "function refErrors(q) { return (q.refs || []).flatMap((r, k) => (r.url && !r.asset && !/^https:\\/\\//i.test(r.url) ? [`reference ${k + 1} must be an https:// link`] : [])); }\n"
+    "function validateQ(q) {\n", "import_ref_errors")
+rep('const ok = [], bad = []; arr.forEach((o, i) => { const q = normQ(o, i); q.id = "q" + rid(9); const e = validateQ(q);',
+    'const ok = [], bad = []; arr.forEach((o, i) => { const q = normQ(o, i); q.id = "q" + rid(9); const e = [...validateQ(q), ...refErrors(q)];', "import_https_sets")
+rep('if (arr) arr.forEach((o, i) => { const q = normQ(o, i); q.id = "b" + String(i + 1).padStart(4, "0"); const e = validateQ(q);',
+    'if (arr) arr.forEach((o, i) => { const q = normQ(o, i); q.id = "b" + String(i + 1).padStart(4, "0"); const e = [...validateQ(q), ...refErrors(q)];', "import_https_bank")
+rep('(x) => /^https?:\\/\\//i.test(String(x.url || "").trim()) ? null : "Links must start with http:// or https://");',
+    '(x) => /^https:\\/\\//i.test(String(x.url || "").trim()) ? null : "Links must start with https://");', "editor_https_link")
+rep('    return `<div class="ref"><b>${esc(r.kind === "pdf" ? "PDF" : r.kind === "doc" ? "Document" : "Link")}</b>: <a href=',
+    '    if (!r.asset && !/^https?:\\/\\//i.test(src || "")) return `<div class="ref"><b>${esc(r.title || "Reference")}</b>: ${esc(src || "")}</div>`;\n'
+    '    return `<div class="ref"><b>${esc(r.kind === "pdf" ? "PDF" : r.kind === "doc" ? "Document" : "Link")}</b>: <a href=', "ref_render_safe")
+
+# Research export schema 6 (release v1.2, M-11, M-37): questions.csv carries the full question as played (label in the
+# source file, goal, explanation, each option's feedback and the references with their URLs), and CSV cells that a
+# spreadsheet would run as a formula are prefixed with an apostrophe. Plain numbers such as -1 are left as they are;
+# the JSON export always keeps the raw values.
+rep("  const q = (v) => { if (v == null) return \"\"; const s = typeof v === \"object\" ? JSON.stringify(v) : String(v);",
+    "  const q = (v) => { if (v == null) return \"\"; let s = typeof v === \"object\" ? JSON.stringify(v) : String(v);\n"
+    "    if (typeof v === \"string\" && /^[=+\\-@\\t\\r]/.test(s) && !/^[-+]?(\\d+\\.?\\d*|\\.\\d+)(e[-+]?\\d+)?$/i.test(s)) s = \"'\" + s;", "csv_formula_guard")
+rep("ai_edited: q.ai ? !!q.ai.editedBeforeAccept : \"\" }));",
+    "ai_edited: q.ai ? !!q.ai.editedBeforeAccept : \"\",\n"
+    "      source_label: q.sourceLabel || \"\", goal: q.goal || \"\", explanation: q.explanation || \"\", feedback_a: (q.optFeedback || [])[0] || \"\", feedback_b: (q.optFeedback || [])[1] || \"\",\n"
+    "      feedback_c: (q.optFeedback || [])[2] || \"\", feedback_d: (q.optFeedback || [])[3] || \"\", references: (q.refs || []).map((r) => ({ kind: r.kind, title: r.title || \"\", url: r.asset ? \"\" : r.url || \"\", text: r.text || \"\" })) }));", "export_q_snapshot_row")
+rep('"origin", "ai_model", "ai_prompt_version", "ai_edited"],',
+    '"origin", "ai_model", "ai_prompt_version", "ai_edited", "source_label", "goal", "explanation", "feedback_a", "feedback_b", "feedback_c", "feedback_d", "references"],', "export_q_snapshot_cols")
+rep('schema: "algoarena-research-export", schema_version: 5,', 'schema: "algoarena-research-export", schema_version: 6,', "schema_6")
+rep("as origin human.\\n`;",
+    "as origin human.\\n"
+    "- schema_version 6 (v1.2): questions.csv adds the full question as played: source_label (the question's label or id in the imported file, such as G1), goal, explanation, feedback_a to feedback_d, and references (a JSON list of kind, title, url and text). In the CSV files a text cell that starts with =, +, -, @, a tab or a carriage return is prefixed with an apostrophe so that spreadsheets do not run it as a formula; plain numbers are unchanged and the JSON export keeps every value as recorded.\\n`;", "readme_schema_6")
+rep("    for (const e of p.events || []) pevents.push({ pid, ...e });\n",
+    "    pevents.push({ pid, events: p.events || [] });\n", "events_per_pid_collect")
+rep("participants: parts, participantEvents: pevents.slice(-4000), takeovers,",
+    "participants: parts, eventsStore: \"per-participant\", takeovers,", "events_per_pid_meta")
+rep("""  if (isCur) { rerender(); AUDIO.board(); }
+  if (!silent) startAiForSession(sid)""", """  await Promise.all(pevents.map((x) => dset(`${P.sessions()}/${sid}/events/${x.pid}`, { pid: x.pid, sid, events: x.events, late: [] })));
+  if (isCur) { rerender(); AUDIO.board(); }
+  if (!silent) startAiForSession(sid)""", "events_per_pid_write")
+rep("""  const ai = {}; for (const d of await dlist(P.sAi(sid))) ai[d._id] = d;
+  return { sid, meta: clone(meta), logs: logs.map(clone), qs, ai };""", """  const ai = {}; for (const d of await dlist(P.sAi(sid))) ai[d._id] = d;
+  const m = clone(meta);
+  if (m.eventsStore === "per-participant") {
+    const ev = await dlist(`${P.sessions()}/${sid}/events`); const tag = (d, a) => (a || []).map((e) => ({ pid: d.pid, ...e }));
+    m.participantEvents = ev.flatMap((d) => tag(d, d.events)); m.lateEvents = ev.flatMap((d) => tag(d, d.late));
+  }
+  return { sid, meta: m, logs: logs.map(clone), qs, ai };""", "events_per_pid_load")
+block("  if (!X || !X.meta) return; const m = X.meta; const key = (e) =>", "  await dupd(`${P.sessions()}/${X.sid}`, { lateEvents: m.lateEvents }).catch((e) => console.warn(e));\n}\n",
+      """  if (!X || !X.meta) return; const m = X.meta; const key = (e) => [e.pid, e.t, e.at, e.q ?? "", e.ref ?? ""].join("|");
+  const have = new Set([...(m.participantEvents || []), ...(m.lateEvents || [])].map(key)); const add = [];
+  const perPid = m.eventsStore === "per-participant";
+  for (const p of m.participants || []) {
+    const pub = await dget(P.pub(p.uid)).catch(() => null); if (!pub || pub.sid !== X.sid) continue;
+    const mine = [];
+    for (const e of pub.events || []) { const x = { pid: p.pid, ...e }; if (!have.has(key(x))) { have.add(key(x)); add.push(x); mine.push(e); } }
+    if (perPid && mine.length) {
+      const late = [...(m.lateEvents || []).filter((e) => e.pid === p.pid).map(({ pid, ...e }) => e), ...mine].slice(-MAX_EVENTS);
+      await dupd(`${P.sessions()}/${X.sid}/events/${p.pid}`, { late }).catch((e) => console.warn(e));
+    }
+  }
+  if (!add.length) return; m.lateEvents = [...(m.lateEvents || []), ...add];
+  if (!perPid) { m.lateEvents = m.lateEvents.slice(-4000); await dupd(`${P.sessions()}/${X.sid}`, { lateEvents: m.lateEvents }).catch((e) => console.warn(e)); }
+}
+""", "events_per_pid_late")
+
+# M-19: record which scoring rule a session used; M-49: mark rehearsal and test sessions.
+rep('scoring: { formula: "500 + 500 * (1 - t/T)', 'scoring: { version: SCORING_VERSION, formula: "500 + 500 * (1 - t/T)', "scoring_version_meta")
+rep('const AI_CAUTION = ', '/** Id of the scoring rule written to each new session; change it whenever the rule changes. */\nconst SCORING_VERSION = "qhoot-score-v1";\nconst AI_CAUTION = ', "scoring_version_const")
+rep("scoring_formula: m.scoring.formula, streak_affects_score: false,",
+    "scoring_version: (m.scoring && m.scoring.version) || \"\", scoring_formula: m.scoring.formula, streak_affects_score: false, is_rehearsal: m.rehearsal === true ? true : m.rehearsal === false ? false : \"\",", "export_scoring_version")
+rep('"scoring_formula", "streak_affects_score",', '"scoring_version", "scoring_formula", "streak_affects_score", "is_rehearsal",', "export_scoring_version_cols")
+rep("spreadsheets do not run it as a formula; plain numbers are unchanged and the JSON export keeps every value as recorded.\\n`;",
+    "spreadsheets do not run it as a formula; plain numbers are unchanged and the JSON export keeps every value as recorded. sessions.csv adds scoring_version (the id of the scoring rule the session used, qhoot-score-v1 for the rule in scoring_formula; blank for sessions created before v1.2) and is_rehearsal (true when the host marked the session as a rehearsal or test, false otherwise, blank for sessions created before v1.2). Leave rehearsal sessions out of study analyses.\\n`;", "readme_scoring_rehearsal")
+rep("""  <div class="notice small"><b>Scoring</b>""",
+    """  <label class="check"><input type="checkbox" id="l_reh"><span>Rehearsal or test session. Exports mark it so it can be left out of study data.</span></label>
+  <div class="notice small"><b>Scoring</b>""", "launch_rehearsal_box")
+rep("""  const prev = await hostRoomGet();
+  if (prev && prev.status !== "ended")""", """  const rehearsal = !!($("#l_reh") && $("#l_reh").checked);
+  const prev = await hostRoomGet();
+  if (prev && prev.status !== "ended")""", "create_rehearsal_read")
+rep("appVersion: APP.version, participantCount: 0, hostEvents: [{ t: \"room_created\", at: now() }] };",
+    "appVersion: APP.version, rehearsal, participantCount: 0, hostEvents: [{ t: \"room_created\", at: now() }] };", "create_rehearsal_meta")
+rep("""${s.participantCount || 0} participants, ${s.endAt ? "finished" : "in progress"}</div>""",
+    """${s.participantCount || 0} participants, ${s.endAt ? "finished" : "in progress"}${s.rehearsal ? ", rehearsal" : ""}</div>""", "sessions_list_rehearsal")
+rep("""${m.endAt ? ", ended " + fmtDate(m.endAt) : ", still in progress"}.</p>""",
+    """${m.endAt ? ", ended " + fmtDate(m.endAt) : ", still in progress"}.${m.rehearsal ? " Rehearsal or test session." : ""}</p>""", "dash_rehearsal")
+
+# M-13, M-14: editors load a whole, versioned resource library from a JSON file (video, web or PDF links).
+rep("""AI learning reports may only recommend videos from this curated library, so every link is one a person checked. ${S.isAdmin ? "As an editor you can add YouTube videos." : "Editors of this artifact can add videos."}</p>""",
+    """AI learning reports may only recommend resources from this curated library, so every link is one a person checked. ${S.isAdmin ? "As an editor you can add YouTube videos one at a time or load a whole library file." : "Editors of this artifact can add resources."}</p>${libInfo()}""", "lib_intro")
+rep("""<button class="btn primary" data-act="libAdd">Add to library</button></div></div>` : ""}""",
+    """<button class="btn primary" data-act="libAdd">Add to library</button></div></div>
+  <div class="panel" style="margin-bottom:16px"><h3>Load a library file</h3><p class="muted small">Replaces the whole library with the items in a JSON file: a list of items, or {"version": "...", "items": [...]}. Each item needs an id, a title, an https:// url and tags (topic keywords); kind (video, web or pdf) and verified are optional, and other fields are ignored. A file with any invalid item is refused as a whole.</p><label class="btn">Choose .json file<input type="file" accept=".json,application/json" class="hide" data-up="lib"></label></div>` : ""}""", "lib_load_panel")
+rep("<th>Video</th>", "<th>Resource</th>", "lib_col_resource")
+rep("""${esc(r.title)}</a></td><td class="wrap-cell small">${esc(r.tags)}</td>""",
+    """${esc(r.title)}</a>${r.kind && r.kind !== "video" ? ` <span class="muted small">(${r.kind === "pdf" ? "PDF" : "web page"})</span>` : ""}</td><td class="wrap-cell small">${esc(r.tags)}</td>""", "lib_kind_label")
+rep("""  if (kind === "json") return jsonFile(f);\n""", """  if (kind === "json") return jsonFile(f);\n  if (kind === "lib") return libFile(f);\n""", "lib_upload_dispatch")
+rep("""tags: tags.replace(/,/g, " "), verified: new Date().toISOString().slice(0, 10) + " by an editor" });
+  const doc = { items, updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; toast("Added to the library.");""",
+    """tags: tags.replace(/,/g, " "), kind: "video", verified: new Date().toISOString().slice(0, 10) + " by an editor" });
+  const doc = { ...(S.lib || {}), items, hash: await libHash(items), updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; toast("Added to the library.");""", "lib_add_keeps_version")
+rep("""const doc = { items, updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; rerender(); };""",
+    """const doc = { ...(S.lib || {}), items, hash: await libHash(items), updatedAt: now() }; await dset(P.lib, doc); S.lib = doc; rerender(); };""", "lib_del_keeps_version")
+rep("ACT.libAdd = async () => {\n", r"""/**
+ * Validates a resource library file: a list of items, or an object with version and items.
+ *
+ * @param {string} text The file's text.
+ * @return {{items: !Array<!Object>, version: string}}
+ * @throws {!Error} naming the first invalid item; nothing is dropped silently.
+ */
+function parseLibFile(text) {
+  let d; try { d = JSON.parse(text); } catch { throw new Error("the file is not valid JSON"); }
+  const list = Array.isArray(d) ? d : d && Array.isArray(d.items) ? d.items : null;
+  if (!list) throw new Error("expected a list of items or an object with an items list");
+  if (!list.length) throw new Error("the file has no items");
+  if (list.length > 1000) throw new Error("the file has more than 1000 items");
+  const seen = new Set(); const items = [];
+  list.forEach((r, i) => {
+    const at = `item ${i + 1}`;
+    if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error(`${at} is not an object`);
+    const id = String(r.id ?? "").trim(), title = String(r.title ?? "").trim(), url = String(r.url ?? "").trim();
+    const tags = (Array.isArray(r.tags) ? r.tags.join(" ") : String(r.tags ?? "")).replace(/,/g, " ").replace(/\s+/g, " ").trim();
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(id)) throw new Error(`${at} needs an id of letters, digits, dots, dashes or underscores`);
+    if (seen.has(id)) throw new Error(`${at} repeats the id ${id}`);
+    seen.add(id);
+    if (!title || title.length > 300) throw new Error(`${at} (${id}) needs a title of at most 300 characters`);
+    let u = null; try { u = new URL(url); } catch { u = null; }
+    if (!u || u.protocol !== "https:" || url.length > 2000) throw new Error(`${at} (${id}) needs an https:// url`);
+    if (!tags) throw new Error(`${at} (${id}) needs tags (topic keywords)`);
+    const kind = r.kind == null || r.kind === "" ? (isYouTube(url) ? "video" : /\.pdf$/i.test(u.pathname) ? "pdf" : "web") : String(r.kind);
+    if (!["video", "web", "pdf"].includes(kind)) throw new Error(`${at} (${id}) has kind ${kind}; use video, web or pdf`);
+    items.push({ id, title, url, tags, kind, verified: String(r.verified ?? "").slice(0, 200) });
+  });
+  return { items, version: Array.isArray(d) ? "" : String(d.version ?? "").slice(0, 100) };
+}
+/** Fingerprint of the library's items, stored with the library so a report's candidates can be traced to one version. */
+async function libHash(items) { return (await sha256hex(JSON.stringify(items.map((r) => [r.id, r.title, r.url, r.tags, r.kind || ""])))).slice(0, 16); }
+async function libFile(f) {
+  if (!S.isAdmin) return toast("Only editors can load a library.");
+  let parsed; try { parsed = parseLibFile(await f.text()); } catch (e) { return toast(`Library not loaded: ${e.message}.`, 8000); }
+  const n = ((S.lib && S.lib.items) || []).length;
+  if (!(await askConfirm(`Replace the ${n} item${n === 1 ? "" : "s"} in the library with the ${parsed.items.length} in ${f.name}? AI reports written after this recommend only from the new library.`, "Replace library", true))) return;
+  const doc = { items: parsed.items, version: parsed.version, source: f.name.slice(0, 200), hash: await libHash(parsed.items), loadedAt: now(), updatedAt: now() };
+  await dset(P.lib, doc); S.lib = doc; toast(`Library loaded: ${parsed.items.length} items.`); rerender();
+}
+function libInfo() {
+  const L = S.lib; if (!L || !(L.items || []).length) return "";
+  return `<p class="small muted">${L.version ? "Library version " + esc(L.version) + ", " : ""}${L.items.length} item${L.items.length === 1 ? "" : "s"}${L.hash ? ", fingerprint " + esc(L.hash) : ""}${L.loadedAt ? ", loaded from " + esc(L.source || "a file") + " on " + fmtDate(L.loadedAt) : ""}.</p>`;
+}
+ACT.libAdd = async () => {
+""", "lib_file_import")
+
 # File header and JSDoc overlay (comments only).
 rep("<!doctype html>\n", "<!doctype html>\n<!--\n"
     "  AlgoArena route B: the Live Classroom 2.1.1 page on GitHub Pages with Firebase (built by tools/build-from-2.1.1.py).\n\n"

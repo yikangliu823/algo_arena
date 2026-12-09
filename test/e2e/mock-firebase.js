@@ -145,15 +145,23 @@ function validAnswer(host, aid, raw, now) {
   const prev = n === 1 ? base : `${base}_c${n - 1}`;
   const idOk = Number.isInteger(n) && n >= 0 && n <= 20 && (n === 0 ? aid === base : aid === `${base}_c${n}` && M.docs.has(`rooms/${host}/answers/${prev}`));
   const why = [["uid", raw.uid === ME], ["sid", raw.sid === r.sid], ["q", raw.q === r.qIndex], ["ct", typeof raw.ct === "string" && raw.ct.length < 4096],
-    ["aid", idOk], ["srv", isSent(raw.srv)], ["window", inWindow(r, now)]].filter(([, ok]) => !ok).map(([k]) => k);
+    ["aid", idOk], ["srv", isSent(raw.srv)], ["window", inWindow(r, now)], ["member", isMember(host, r.sid)]].filter(([, ok]) => !ok).map(([k]) => k);
   if (why.length) M.refusedWhy = [...(M.refusedWhy || []), { who: ME, why, ctLen: raw.ct && raw.ct.length }];
   return !why.length;
+}
+function isMember(host, sid) { const m = M.docs.get(`rooms/${host}/members/${ME}`); return !!(m && m.sid === sid); }
+function validJoin(host, raw) {
+  const r = M.docs.get(`rooms/${host}`);
+  return !!(r && raw && Object.keys(raw).every((k) => ["sid", "code", "at"].includes(k)) && raw.sid === r.sid && raw.code === r.code && r.status !== "ended");
 }
 function canRead(path) {
   const s = segs(path); if (!M.signedIn[ME]) return false;
   if (s[0] === "data" && s[1] === "users") return s[2] === ME;
   if (s[0] === "bank" || s[0] === "meta") return true;
-  if (s[0] === "rooms" && s.length === 2) return true;
+  if (s[0] === "codes" && s.length === 2) return true;
+  if (s[0] === "rooms" && s.length === 2) { const r = M.docs.get(path); return s[1] === ME || !!(r && isMember(s[1], r.sid)); }
+  if (s[0] === "rooms" && (s[2] === "members" || s[2] === "me")) return s[1] === ME || s[3] === ME;
+  if (s[0] === "rooms" && s[2] === "priv") return s[1] === ME;
   if (s[0] === "rooms" && s[2] === "r") return s[1] === ME || s[3].endsWith("_" + ME);
   if (s[0] === "rooms" && s[2] === "answers") return s[1] === ME || s[3].startsWith(ME + "_");
   if (s[0] === "pub") { const d = M.docs.get(path); return s[1] === ME || !!(d && d.host === ME); }
@@ -163,14 +171,22 @@ function canList(colPath, cons) {
   const s = segs(colPath); if (!M.signedIn[ME]) return false;
   if (s[0] === "pub" && s.length === 1) return cons.some((c) => c.k === "where" && c.f === "host" && c.op === "==" && c.v === ME);
   if (s[0] === "rooms" && s[2] === "answers") return s[1] === ME;
-  if (s[0] === "rooms" && s.length === 1) return true;
+  if ((s[0] === "rooms" || s[0] === "codes") && s.length === 1) return false;
   return canRead(colPath + "/x");
 }
 function canWrite(path, raw, exists, now) {
   const s = segs(path); if (!M.signedIn[ME]) return false;
-  if (s[0] === "data" && s[1] === "users") return s[2] === ME;
+  if (s[0] === "data" && s[1] === "users") {
+    // A session's question snapshot is write-once; only a repeat of the identical data is accepted.
+    const content = s.length === 8 && s[3] === "profile" && s[4] === "sessions" && s[6] === "content";
+    return s[2] === ME && (!content || !exists || (raw != null && JSON.stringify(enc(raw, now)) === JSON.stringify(M.docs.get(path))));
+  }
   if (s[0] === "bank" || s[0] === "meta") return isAdmin(ME);
+  if (s[0] === "codes") { const cur = M.docs.get(path); if (cur && cur.hostId !== ME) return false;
+    return raw == null ? !!cur : raw.hostId === ME && Object.keys(raw).every((k) => ["hostId", "sid", "at"].includes(k)); }
   if (s[0] === "rooms" && s.length === 2) return s[1] === ME;
+  if (s[0] === "rooms" && s[2] === "members") return s[3] === ME && validJoin(s[1], raw);
+  if (s[0] === "rooms" && (s[2] === "me" || s[2] === "priv")) return s[1] === ME;
   if (s[0] === "rooms" && s[2] === "r") return s[1] === ME;
   if (s[0] === "rooms" && s[2] === "answers") return !exists && raw != null && validAnswer(s[1], s[3], raw, now);
   if (s[0] === "pub") return s[1] === ME;

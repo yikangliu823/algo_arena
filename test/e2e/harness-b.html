@@ -43,7 +43,7 @@ function fakeAnthropic(url, init) {
   let j;
   if (/class-level summary/.test(prompt)) j = { overview: "The class did well on running-time questions.", prominent_knowledge_points: ["Insertion sort worst case"], common_error_patterns: ["Confusing best and worst case"], possible_confusion_signals: ["Θ(n) vs Θ(n²)"], suggested_follow_up: ["Review loop invariants"] };
   else { const ids = [...(prompt.split("CANDIDATES:")[1] || "").matchAll(/"id":"([^"]+)"/g)].map((m) => m[1]);
-    j = { performance_summary: "Your answers suggest steady work on running time.", knowledge_points: ["Worst-case analysis (Q1)"], weak_or_risky_areas: ["Timing on Q2"], possible_confusions: [], next_steps: ["Redo Q2"], resource_ids: ids.slice(0, 1) }; }
+    j = { performance_summary: "Your answers suggest steady work on running time.", knowledge_points: ["Worst-case analysis (Q1)"], weak_or_risky_areas: ["Timing on Q2"], possible_confusions: [], next_steps: ["Redo Q2, see [this page](https://unvetted.example/x)"], resource_ids: ids.slice(0, 1) }; }
   // Sonnet 5.5 and Opus 5.5 answer a forced tool_choice with HTTP 400 (functions/test/anthropic-contract.mjs).
   if (body.tool_choice && /5-5$/.test(body.model)) return Promise.resolve({ ok: false, status: 400, json: async () => ({ type: "error", error: { type: "invalid_request_error", message: "forced tool use" } }) });
   return Promise.resolve({ ok: true, status: 200, json: async () => ({ model: body.model, content: [{ type: "text", text: JSON.stringify(j) }], stop_reason: "end_turn", usage: { input_tokens: 500, output_tokens: 80 } }) });

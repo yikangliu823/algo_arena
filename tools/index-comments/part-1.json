@@ -16,7 +16,7 @@
   "comment": "/** Reads a JS object or array literal without eval, so QUESTION_BANK can be loaded from an uploaded original index.html; template expressions are rejected. */"
  },
  {
-  "anchor": "  room: (h) => `rooms/${h}`, rep: (h) => `rooms/${h}/r`, pub: (u) => `pub/${u}`, answers: (h) => `rooms/${h}/answers`,",
+  "anchor": "  room: (h) => `rooms/${h}`, code: (c) => `codes/${c}`, member: (h, u) => `rooms/${h}/members/${u}`, mine: (h, u) => `rooms/${h}/me/${u}`, hostBoard: (h) => `rooms/${h}/priv/board`, rep: (h) => `rooms/${h}/r`, pub: (u) => `pub/${u}`, answers: (h) => `rooms/${h}/answers`,",
   "comment": "/** rep(h) holds sealed AI-report deliveries keyed by repId(sid, uid); pub(u) is the player's single public record, overwritten when they join another game. */"
  },
  {

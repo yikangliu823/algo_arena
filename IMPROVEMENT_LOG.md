@@ -194,3 +194,30 @@ No High findings left that can be fixed and verified here. Remaining Medium and 
   (the same plus the evidence snapshot, which includes display names as the reports do). The snapshot id identifies
   the evidence as sent; recomputing it from the stored copy is not guaranteed, since Firestore does not keep map key
   order. Mock e2e reads the downloaded zip (75/75).
+
+## Release v1.2 for the QHoot study (2026-12-08)
+Reviewed against the IRB-confirmed QHoot requirements (M-01 to M-51); each change below is an owner decision of
+2026-12-08 unless marked. Branch `release/v1.2` from main c90d940. Build patches in tools/build-from-2.1.1.py carry the
+requirement ids.
+
+| area | finding | change |
+|---|---|---|
+| Room privacy (M-02) | 2.1.1 kept every player's uid, last choice and time in `rooms/{host}`, readable by any signed-in account | Room carries no per-player data; full board in `priv/board` (host only), own score in `me/{uid}`; membership through `codes/{CODE}` and `members/{uid}`; rooms and codes cannot be listed. No allowlist (recorded deviation) |
+| `coach` (M-50) | A request without `kind` was relayed as a free-form prompt | `kind` is required; the reply is always held to that kind's schema. No prompt text changed |
+| Reports (M-25, M-37, M-38) | A regenerated report overwrote the ready one; the ZIP used display names | Every ready report is kept as a version with its parent; the ZIP uses pseudonymous ids and carries all versions |
+| Resources (M-13, M-14) | Built-in videos were merged into the candidates, zero-match items were offered, a fallback item was forced, and model-written links were rendered | Candidates only from `meta/lib` with at least one matching tag; no fallback; model links shown as text. Editors can load a whole versioned library from JSON (https web, PDF and video items; a file with any bad item is refused) |
+| Host controls (M-18, M-20) | A double click on Next could skip a question; End game during a question dropped it | Next ignores a second click while writing; End game reveals and scores the open question first and logs `ended_early` |
+| Events (M-37) | All events in one array on the session document, cut to the last 4,000 | One document per participant; 1,000 events per device (was 400); old sessions still load |
+| Import (M-10, M-11, M-13) | Option feedback inside option objects, the question goal and the file's labels were dropped; http and `javascript:` links were accepted | All kept; imported and editor links must be https; non-http(s) references render as text |
+| Export schema 6 (M-11, M-19, M-37, M-49) | No full question snapshot, scoring version or rehearsal flag; CSV formula injection possible | questions.csv adds the question as played; sessions.csv adds `scoring_version` and `is_rehearsal`; CSV formula guard |
+| Session content (M-11) | The owner could rewrite a played session's questions | `content/*` is write-once in firestore.rules (identical rewrite only) |
+| Labels (M-29, M-31) | "Accuracy" on the live dashboard and class report counted final answers | Relabelled "final-answer accuracy" with denominators |
+| Study notice | No link to the IRB-approved study information | Join tile links the view-only Google Doc; student report views repeat the AI caution sentence; links on the dark stage raised to 7.8:1 contrast (owner request) |
+
+- Known limitation kept (M-17): "Answer saved." shows before a changed answer is confirmed, and a reconnect does not
+  restore which option was chosen. Recorded in README Known limits.
+- Found while testing (pre-existing, not fixed): a room code typed while the home screen is still loading is cleared
+  when the screen re-renders.
+- Verified (2026-12-08): browser e2e 146/146 (mock); rules 31/31 plus the property test, every rule condition seen
+  true and false; storage rules 11/11; I6 oracle 11/11 on the emulators with the real SDK; functions unit 95/95, functions
+  emulator 16/16; tsc 0.

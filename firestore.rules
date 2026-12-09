@@ -12,7 +12,11 @@ rules_version = '2';
 //
 // Security model:
 //  - Each signed-in user owns data/users/{uid}/** (sets, sessions, logs, keys, reviews). Nobody else can read it.
-//  - Rooms are public to signed-in users (they hold no correct answers before reveal); only the host writes them.
+//    A hosted session's question snapshot (content/) is write-once, even for its owner.
+//  - A room is readable by its host and by members of its current session. A player becomes a member by writing
+//    rooms/{host}/members/{uid} with the room's current code and sid, found through codes/{CODE}; knowing the code
+//    is enough (no allowlist, owner decision 2026-12-08). The room carries no per-player data: the full board is in
+//    priv/ (host only) and each player's own score and rank in me/{uid}.
 //  - Answers are separate create-only documents. The rules check that the timestamp is the server's own time,
 //    that the room is open for answers at that server time, and that the answer is for the current question.
 //    This makes response times server-authoritative without a Cloud Function. A changed answer is another such
@@ -38,6 +42,14 @@ service cloud.firestore {
                && request.time >= r.shownSrv + msDur(int(r.readS) * 1000)
                && request.time <= r.shownSrv + msDur(int(r.readS) * 1000 + int(r.q.T) * 1000 + 250));
     }
+    function isMember(hostId, sid) {
+      return get(/databases/$(database)/documents/rooms/$(hostId)/members/$(request.auth.uid)).data.sid == sid;
+    }
+    function validJoin(hostId) {
+      let r = roomOf(hostId);
+      let d = request.resource.data;
+      return d.keys().hasOnly(['sid', 'code', 'at']) && d.sid == r.sid && d.code == r.code && r.status != 'ended';
+    }
     // A change n >= 1 needs the selection before it: the first answer for n == 1, change n - 1 otherwise.
     function previousExists(hostId, base, n) {
       return (n == 1 && exists(/databases/$(database)/documents/rooms/$(hostId)/answers/$(base)))
@@ -61,11 +73,19 @@ service cloud.firestore {
         && n is int && n >= 0 && n <= 20
         && ((n == 0 && aid == base) || (n > 0 && aid == base + '_c' + string(n) && previousExists(hostId, base, n)))
         && d.srv == request.time
-        && inAnswerWindow(r);
+        && inAnswerWindow(r)
+        && isMember(hostId, r.sid);
     }
 
+    // The question snapshot of a hosted session (profile/sessions/{sid}/content/{chunk}) is write-once: it is written
+    // when the room is created and is never changed or deleted, so exports and reports always show the questions as
+    // played. Writing the identical data again is allowed, so a retried create does not fail.
+    function isSessionContent(p) { return string(p).matches('/?profile/sessions/[^/]+/content/[^/]+'); }
     match /data/users/{uid}/{document=**} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read, create: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && (!isSessionContent(document) || request.resource.data == resource.data);
+      allow delete: if signedIn() && request.auth.uid == uid && !isSessionContent(document);
     }
 
     match /bank/{id} {
@@ -77,9 +97,30 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['hostId', 'sid', 'at']);
+      allow update: if signedIn() && resource.data.hostId == request.auth.uid && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['hostId', 'sid', 'at']);
+      allow delete: if signedIn() && resource.data.hostId == request.auth.uid;
+    }
+
     match /rooms/{hostId} {
-      allow read: if signedIn();
+      allow get: if signedIn() && (request.auth.uid == hostId || isMember(hostId, resource.data.sid));
       allow write: if signedIn() && request.auth.uid == hostId;
+
+      match /members/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || request.auth.uid == hostId);
+        allow create, update: if signedIn() && request.auth.uid == uid && validJoin(hostId);
+      }
+      match /me/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || request.auth.uid == hostId);
+        allow write: if signedIn() && request.auth.uid == hostId;
+      }
+      match /priv/{doc} {
+        allow read, write: if signedIn() && request.auth.uid == hostId;
+      }
 
       // Sealed AI-report deliveries; document id is <sid>_<recipient uid>.
       match /r/{rid} {

@@ -1,6 +1,6 @@
 # AlgoArena route B: status
 
-Updated 2026-11-08. One line per milestone, in order. A milestone is done only with the evidence named.
+Updated 2026-12-08. One line per milestone, in order. A milestone is done only with the evidence named.
 
 | # | Milestone | What you can do once it is done | Status | Evidence or blocker | Owner |
 |---|---|---|---|---|---|
@@ -42,8 +42,18 @@ question drafting (v1.1) is live for admins and AI hosts. Next: M8 needs the cla
   is pushed to them any more, since a push to `verify/firebase-round3` would still deploy through that branch's own
   copy of the workflow. A change goes on a short-lived branch and reaches the site when its pull request is merged
   into `main`.
+- Release v1.2 for the QHoot study (2026-12-08, branch `release/v1.2`): room privacy, `coach` requires a report kind,
+  report versions, curated library only (with JSON library load), host control fixes, per-participant events, import
+  keeps all trial fields, export schema 6 (scoring version, rehearsal flag), write-once session content, study
+  information link and AI caution. See IMPROVEMENT_LOG.md. Firestore rules and the `coach` function were deployed
+  together on 2026-12-08, then the site was released by merging pull request 5.
 
 ## Backlog (not scheduled)
+- QHoot M-49: deployment rehearsal on the public URL with up to 12 synthetic students, marked as a rehearsal; record
+  report availability within 180 s.
+- QHoot M01: import the real QHoot_Game.json and check goal, G1 to G4 labels, option feedback and https links.
+- Resource library: the PI approves data/AI_Resources.json (or a replacement) before it is loaded (M-14).
+- M-17 answer status (known limitation): pending, saved and failed states, and the chosen option restored on reconnect.
 - AI drafting cost check: the owner's live drafts of 2026-11-05 used qgen-draft-v1. Read the aiLog `qgen` token counts
   of a qgen-draft-v2 draft and correct design doc section 9.
 - The v1.1 PRD wording (design doc Appendix A) goes to `main` as a pull request.

@@ -49,7 +49,8 @@ async function idToken(uid) {
 async function call(uid, data) {
   const headers = { "content-type": "application/json" };
   if (uid) headers.authorization = `Bearer ${await idToken(uid)}`;
-  const r = await fetch(CALL_URL, { method: "POST", headers, body: JSON.stringify({ data }) });
+  // Every report call names a kind; the tests use "personal" unless they set one.
+  const r = await fetch(CALL_URL, { method: "POST", headers, body: JSON.stringify({ data: { kind: "personal", ...data } }) });
   return r.json();
 }
 
@@ -71,7 +72,7 @@ before(async () => {
       // Answer as the real API would when the request breaks its rules, whatever reply the test queued.
       const problem = contractProblem(body);
       const reply = problem ? { status: 400, body: { type: "error", error: { type: "invalid_request_error", message: problem } } }
-        : upstream.replies.shift() || textReply("Default reply.");
+        : upstream.replies.shift() || textReply('{"performance_summary":"Default reply."}');
       res.writeHead(reply.status, { "content-type": "application/json" });
       res.end(typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body));
     });
@@ -91,9 +92,9 @@ test("a signed-out call is refused", async () => {
 test("a host's call for an ended session returns the model text and charges one daily and one session unit", async () => {
   await endedSession("H", "S-ok", ["A1", "A2"]);
   const dayBefore = await quota(`H_${today()}`);
-  upstream.replies.push(textReply("Report text."));
+  upstream.replies.push(textReply('{"performance_summary":"Report text."}'));
   const r = await call("H", { prompt: "Summarize.", sid: "S-ok" });
-  assert.equal(r.result.text, "Report text.");
+  assert.equal(r.result.text, '{"performance_summary":"Report text."}');
   assert.equal(r.result.modelTierApplied, "default");
   assert.equal(await quota(`H_${today()}`), dayBefore + 1);
   const s = (await db.doc("aiQuota/H_s_S-ok").get()).data();
@@ -118,7 +119,7 @@ test("the upstream request carries the key from the secret and asks for the repo
 test("the call log stores sizes and a hash, never the prompt or the reply", async () => {
   await endedSession("H", "S-log", ["A1"]);
   const prompt = "Student evidence that must not be logged: Q1 wrong.";
-  upstream.replies.push(textReply("Reply that must not be logged."));
+  upstream.replies.push(textReply('{"performance_summary":"Reply that must not be logged."}'));
   await call("H", { prompt, sid: "S-log" });
   const logs = (await db.collection("aiLog").where("sid", "==", "S-log").get()).docs.map((d) => d.data());
   assert.equal(logs.length, 1);
@@ -170,7 +171,7 @@ test("a host cannot get reports for a session that has not ended", async () => {
 test("an admin who is not on the AI host list is treated as a host", async () => {
   await endedSession("ADM", "S-adm", ["A1"]);
   const r = await call("ADM", { prompt: "Summarize.", sid: "S-adm" });
-  assert.equal(r.result.text, "Default reply.");
+  assert.equal(r.result.text, '{"performance_summary":"Default reply."}');
 });
 
 test("a player listed in the host's session gets 3 calls a day, then quota_exceeded", async () => {

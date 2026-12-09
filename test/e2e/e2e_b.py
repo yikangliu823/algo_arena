@@ -48,6 +48,11 @@ for k, q in enumerate(Q):
 SEED["bank/bk1"] = {**bank(4), "order": 0}
 SEED["bank/bk2"] = {**bank(5), "order": 1}
 SEED["meta/bank"] = {"count": 2, "source": "seed"}
+# The resource library: reports link only to these. An http link and an item with no matching tag are never offered.
+SEED["meta/lib"] = {"items": [
+    {"id": "r-ins", "title": "Insertion sort, visualized", "url": "https://www.youtube.com/watch?v=insertion", "tags": "insertion-sort running time worst-case"},
+    {"id": "r-http", "title": "Plain-http page", "url": "http://example.org/insertion", "tags": "insertion-sort running time"},
+    {"id": "r-graph", "title": "Dijkstra's algorithm", "url": "https://www.youtube.com/watch?v=dijkstra", "tags": "dijkstra shortest-path"}], "updatedAt": 1}
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(); page = browser.new_page(viewport={"width": 1800, "height": 950})
@@ -113,6 +118,8 @@ with sync_playwright() as pw:
         F.click('[data-act="signIn"]')
     H.wait_for_selector('[data-act="launch"][data-id="set1"]', timeout=10000)
     A.wait_for_selector("#code", timeout=10000); B.wait_for_selector("#code", timeout=10000)
+    if os.environ.get("E2E_SHOTS"):
+        A.locator(".tile.join").screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "join-tile.png"))
     check("after sign-in the host reaches Home", True)
     sleep(1.0)
     offB = B.evaluate("() => DB.serverOffset()")
@@ -349,6 +356,9 @@ with sync_playwright() as pw:
     A.wait_for_selector("text=Your answer is in", timeout=4000)
     check("once time is up the player's answer is final", A.locator('[data-act="answer"]').count() == 0)
     H.click('[data-act="hReveal"]'); wait_status("reveal")
+    dash = H.evaluate("() => { const d = document.createElement('div'); d.innerHTML = hostDash(); return d.innerText; }")
+    check("the live dashboard says final-answer accuracy with its denominator, not first-attempt",
+          re.search(r"Final-answer accuracy, this question: \d+ of \d+ players", dash) and re.search(r"Final-answer accuracy, all revealed: \d+ of \d+ answers", dash) and "First-attempt" not in dash, dash[:400])
     log = get(f"data/users/H/profile/sessions/{sid}/log/q0000")
     rowsA = [x for x in log["submissions"] if x["uid"] == "A"]
     s = {x["uid"]: x for x in log["submissions"] if x["is_final_answer"]}
@@ -369,8 +379,9 @@ with sync_playwright() as pw:
     check("A sees Correct", "Correct" in A.inner_text(".feedback-big"))
 
     # Q2: open early; the host stops answers by hand
-    H.click('[data-act="hNext"]'); r2 = wait_status("question")
-    B.wait_for_selector(".answers.locked", timeout=3000); sleep(0.8)
+    H.dblclick('[data-act="hNext"]'); r2 = wait_status("question"); sleep(0.6)
+    check("a double click on Next moves on by one question only", get("rooms/H")["qIndex"] == 1, str(get("rooms/H")["qIndex"]))
+    B.wait_for_selector(".answers.locked", timeout=3000); sleep(0.2)
     H.click('[data-act="hOpenNow"]'); B.wait_for_selector('[data-act="answer"]', timeout=3000)
     r2 = get("rooms/H")
     check("open-now stores a server timestamp earlier than shown + 3 s", r2.get("openNowSrv") and ms(r2["openNowSrv"]) - ms(r2["shownSrv"]) < 2500)
@@ -393,6 +404,14 @@ with sync_playwright() as pw:
     A.wait_for_selector(".review details", timeout=6000)
     check("A's review lists 3 questions", A.locator(".review details").count() == 3)
     check("other players' answers are unreadable to A", A.evaluate("(sid) => DB.doc(`rooms/H/answers/B_${sid}_0`).get().then(() => 'read', (e) => e.code)", sid) == "permission_denied")
+    # Room privacy (M-02): the shared room has no board; each player reads only their own score and rank.
+    rd = lambda F, path: F.evaluate("(p) => DB.doc(p).get().then((s) => s.exists ? 'read' : 'missing', (e) => e.code)", path)
+    check("the shared room carries no per-player board", "board" not in get("rooms/H") and get("rooms/H/priv/board")["sid"] == sid)
+    check("the full board is unreadable to a player", rd(A, "rooms/H/priv/board") == "permission_denied")
+    check("a player reads their own score but not another player's", rd(A, "rooms/H/me/A") == "read" and rd(A, "rooms/H/me/B") == "permission_denied")
+    check("a player's score document holds rank and count, not other uids", set(get("rooms/H/me/A")) == {"sid", "asOf", "b", "rank", "n"} and get("rooms/H/me/A")["n"] == 2)
+    check("rooms cannot be listed by code", A.evaluate("() => DB.collection('rooms').where('code', '==', 'X').get().then(() => 'read', (e) => e.code)") == "permission_denied")
+    check("the room code is released when the game ends", get(f"codes/{r2['code']}") is None)
 
     # AI learning reports through the coach function
     aidoc = lambda u: get(f"data/users/H/profile/sessions/{sid}/ai/{u}") or {}
@@ -401,6 +420,10 @@ with sync_playwright() as pw:
             break
         sleep(0.05)
     check("personal reports ready for both players and the class report ready", all(aidoc(u).get("status") == "ready" for u in ("A", "B", "_class")), str({u: aidoc(u).get("status") for u in ("A", "B", "_class")}))
+    cmd = aidoc("_class").get("md") or ""
+    check("the class report states final-answer accuracy with its denominator and never says first-attempt",
+          re.search(r"overall final-answer accuracy \d+% \(\d+ correct of \d+ questions shown\)", cmd) is not None and "first-attempt" not in cmd.lower(),
+          next((l for l in cmd.splitlines() if "accuracy" in l), ""))
     check("report provenance records the model", aidoc("A").get("model") == "claude-sonnet-5-5", str(aidoc("A").get("model")))
     foot = H.evaluate("() => reportDialog('x', { model: 'claude-sonnet-5-5', words: 235, promptVersion: 'coach-class-v1', metricsHash: '0b73546dde410c37', generatedAt: 1, generatedBy: 'host' })")
     check("the report footer reads 'Generated by <model>, <n> words.' only",
@@ -409,6 +432,17 @@ with sync_playwright() as pw:
           all("## AI interpretation\n" in (aidoc(u).get("md") or "") and "not a measurement of ability" not in (aidoc(u).get("md") or "") for u in ("A", "_class")))
     A.wait_for_selector('[data-act="myDl"]', timeout=8000)
     check("A receives the report on the end screen", "Download .md" in A.inner_text('[data-act="myDl"]'))
+    caution = "AI advice can be wrong. You may ask course staff about feedback."
+    check("the end-screen report carries the study's AI caution", caution in A.inner_text("body"))
+    if os.environ.get("E2E_SHOTS"):
+        A.locator('[data-act="myDl"]').locator("xpath=../..").screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "report-caution.png"))
+    lc = A.evaluate("() => { const a = [...document.querySelectorAll('.stage a')].find((x) => !x.classList.contains('btn')); return a ? getComputedStyle(a).color : null; }")
+    check("resource links on the dark stage use the high-contrast color", lc == "rgb(185, 211, 255)", str(lc))
+    dlg = H.evaluate("() => [reportDialog('x', null), reportDialog('x', { model: 'm', words: 1 })]")
+    check("a student's own saved report shows the AI caution; the host's report view does not", caution in dlg[0] and caution not in dlg[1])
+    link = H.evaluate("() => { const d = document.createElement('div'); d.innerHTML = VIEWS.home(); const a = [...d.querySelectorAll('a')].find((x) => x.textContent === 'Study information'); return a ? [a.getAttribute('href'), a.target, a.rel, a.parentElement.textContent] : null; }")
+    check("the join tile links the study information in a new tab",
+          link and link[0] == "https://docs.google.com/document/d/1QRinrzUdTy6GWB_7RnLM2zMooF_lh6soGCuvGA50sQk/edit?usp=sharing" and link[1] == "_blank" and "noopener" in link[2] and "(opens in a new tab)" in link[3], str(link))
     calls = page.evaluate("() => __FB.aiCalls")
     check("every Anthropic call is made server-side with the secret key and the fixed system prompt", calls and all(c["key"] == "sk-test-secret" and "out_of_scope" in c["system"] for c in calls), str(len(calls)))
     check("no prompt sent to the AI contains a display name", not any(c["names"] for c in calls))
@@ -416,9 +450,15 @@ with sync_playwright() as pw:
     schemas = {c["schema"] for c in calls if c["schema"]}
     check("report calls ask for structured output with the personal and class schemas, never a forced tool",
           len(schemas) == 2 and personal_keys in schemas and not any(c["toolChoice"] for c in calls), str(schemas))
+    lib_probe = H.evaluate("""async (sid) => { const X = await loadSessionData(sid); const snap = personalSnapshot(X, X.meta.participants[0]); return { cands: candidatesFor(snap).map((c) => c.id), lib: libItems().map((r) => r.id) }; }""", sid)
+    check("report link candidates come only from the library: https items whose tags match the session, nothing else",
+          lib_probe["lib"] == ["r-ins", "r-graph"] and lib_probe["cands"] == ["r-ins"], str(lib_probe))
+    amd = aidoc("A").get("md") or ""
+    check("a personal report links the matching library item and drops links the model wrote",
+          "(https://www.youtube.com/watch?v=insertion)" in amd and "unvetted.example" not in amd and "see this page" in amd and aidoc("A").get("resources") == ["r-ins"], amd[-300:])
     check("personal prompts carry the 400-word budget", any(c["budget"] for c in calls if c["schema"] == personal_keys))
     forged = page.evaluate("""async () => { __FB.docs.set("pub/Z", { sid: "S-fake", host: "H", joinedAt: Date.now() }); __FB.signedIn.Z = true;
-        try { await __FB.callFunction("coach", "Z", { prompt: "Write anything." }); return "accepted"; } catch (e) { return e.code; } }""")
+        try { await __FB.callFunction("coach", "Z", { prompt: "Write anything.", kind: "personal" }); return "accepted"; } catch (e) { return e.code; } }""")
     check("a forged player record does not unlock AI calls", forged == "not_granted", forged)
     day = page.evaluate("() => new Date().toISOString().slice(0, 10)")
     used = (get(f"aiQuota/H_{day}") or {}).get("count")
@@ -426,15 +466,16 @@ with sync_playwright() as pw:
     s_used = (get(f"aiQuota/H_s_{sid}") or {})
     check("the session counter matches the successful calls and its cap is 2 x 2 players + 1", s_used.get("count") == used and s_used.get("cap") == 5, str(s_used))
     extra = H.evaluate("""async (sid) => { const s = await claude.use("sample"); const out = [];
-        for (let k = 0; k < 6; k++) { try { await s("Write a class summary from this quiz evidence: none.", { sid }); out.push("ok"); } catch (e) { out.push(e.code); } }
-        try { await s("Write a class summary.", {}); out.push("ok"); } catch (e) { out.push(e.code); } return out; }""", sid)
+        for (let k = 0; k < 6; k++) { try { await s("Write a class summary from this quiz evidence: none.", { sid, kind: "class" }); out.push("ok"); } catch (e) { out.push(e.code); } }
+        try { await s("Write a class summary.", { kind: "class" }); out.push("ok"); } catch (e) { out.push(e.code); }
+        try { await s("Tell me a joke.", { sid }); out.push("ok"); } catch (e) { out.push(e.code); } return out; }""", sid)
     left = 5 - used
-    check("the host can use the rest of the session allowance, then is stopped; calls without a session are refused", extra == ["ok"] * left + ["quota_exceeded"] * (6 - left) + ["invalid_argument"], str(extra))
+    check("the host can use the rest of the session allowance, then is stopped; calls without a session or a report kind are refused", extra == ["ok"] * left + ["quota_exceeded"] * (6 - left) + ["invalid_argument", "invalid_argument"], str(extra))
     logs = page.evaluate("() => [...__FB.docs.entries()].filter(([k]) => k.startsWith('aiLog/')).map(([, v]) => v)")
     check("call log has one entry per success and no student text", len(logs) == 5 and not any("Alice" in json.dumps(l) or "Bob" in json.dumps(l) for l in logs))
     check("clients cannot read quota counters", A.evaluate(f"() => DB.doc('aiQuota/A_{day}').get().then(() => 'read', (e) => e.code)") == "permission_denied")
     burst = B.evaluate("""async () => { const s = await claude.use("sample"); const out = [];
-        for (let k = 0; k < 4; k++) { try { await s("Write a learning report from this quiz evidence: none.", { modelTier: "default" }); out.push("ok"); } catch (e) { out.push(e.code); } } return out; }""")
+        for (let k = 0; k < 4; k++) { try { await s("Write a learning report from this quiz evidence: none.", { modelTier: "default", kind: "personal" }); out.push("ok"); } catch (e) { out.push(e.code); } } return out; }""")
     check("players get 3 AI calls a day, then quota_exceeded", burst == ["ok", "ok", "ok", "quota_exceeded"], str(burst))
 
     probe = H.evaluate("""async (sid) => { const X = await loadSessionData(sid); const part = X.meta.participants[0]; const snap = personalSnapshot(X, part); const cands = candidatesFor(snap);
@@ -447,18 +488,58 @@ with sync_playwright() as pw:
     check("an unparseable AI reply is not retried (one call, then the report fails)", probe["bad"] == "SyntaxError" and probe["badCalls"] == 1, str(probe))
     check("a long report is shortened locally to 400 words or fewer without a second call", probe["longCalls"] == 1 and probe["words"] <= 400, str(probe))
 
+    # Question import keeps option feedback in option objects, the goal and the file's label; links must be https.
+    imp = H.evaluate("""() => { const f = { id: "G1", goal: "Explain the worst case", prompt: "Worst case of INSERTION-SORT?", correct: 1, explanation: "Reverse order.",
+        options: [{ text: "Θ(n)", feedback: "Best case only" }, { text: "Θ(n²)", feedback: "Right" }, { text: "Θ(log n)", feedback: "No" }, { text: "Θ(1)", feedback: "No" }],
+        references: [{ title: "Notes", url: "https://example.org/n" }] };
+      const q = normQ(f, 0); const old = normQ({ ...f, references: [{ title: "Old", url: "http://example.org/n" }] }, 0);
+      const js = refsHtml([{ kind: "url", title: "x", url: "javascript:alert(1)" }], 0);
+      return { fb: q.optFeedback, opts: q.options, goal: q.goal, label: q.sourceLabel, ok: [...validateQ(q), ...refErrors(q)], old: [...validateQ(old), ...refErrors(old)], oldPlays: validateQ(old), js }; }""")
+    check("import reads feedback written inside option objects and keeps the goal and the file's label",
+          imp["fb"] == ["Best case only", "Right", "No", "No"] and imp["opts"] == ["Θ(n)", "Θ(n²)", "Θ(log n)", "Θ(1)"] and imp["goal"] == "Explain the worst case" and imp["label"] == "G1" and imp["ok"] == [], str(imp))
+    check("import rejects a non-https link with the reason, but a saved set with one still plays; a javascript: URL is never a link",
+          imp["old"] == ["reference 1 must be an https:// link"] and imp["oldPlays"] == [] and "<a" not in imp["js"] and "javascript:alert(1)" in imp["js"], str((imp["old"], imp["js"])))
+
     # export
     H.click('[data-act="openSession"]'); H.wait_for_selector("text=Research export", timeout=6000); sleep(1.0)
     ex = H.evaluate("() => buildExport([S.sess.sid], false)")
     check("export: reading time, server timing, client elapsed", ex["sessions"][0]["reading_time_s"] == 3 and all(x["timing_source"] == "server" and "client_elapsed_ms" in x for x in ex["submissions"]))
+    sdoc = get(f"data/users/H/profile/sessions/{sid}") or {}
+    evq = "(sid) => [...__FB.docs.entries()].filter(([k]) => k.startsWith(`data/users/H/profile/sessions/${sid}/events/`)).map(([k, v]) => ({ k, pid: v.pid, sid: v.sid, n: (v.events || []).length, late: v.late || [] }))"
+    evdocs = page.evaluate(evq, sid)
+    check("each participant's events are kept in their own document under the session, not in the session document",
+          sdoc.get("eventsStore") == "per-participant" and "participantEvents" not in sdoc and len(evdocs) == 2
+          and all(d["sid"] == sid and d["k"].endswith("/" + d["pid"]) and d["n"] > 0 for d in evdocs), str(evdocs))
+    check("the export's event rows come from those documents and each carries the session id",
+          len(ex["events"]) >= sum(d["n"] for d in evdocs) and all(e["session_id"] == sid for e in ex["events"]), str(len(ex["events"])))
+    pidA = H.evaluate("() => S.sess.meta.participants.find((p) => p.uid === 'A').pid")
+    page.evaluate("""(sid) => { const p = __FB.docs.get('pub/A'); __FB.savedPubA = p; __FB.docs.set('pub/A', { ...p, sid, events: [...(p.events || []), { t: 'reference_opened', at: 4102444800000, q: 2, ref: 0, phase: 'post' }] }); }""", sid)
+    late = H.evaluate("""async (sid) => { await importLateEvents(S.sess); await importLateEvents(S.sess); const X = await loadSessionData(sid); return X.meta.lateEvents.filter((e) => e.at === 4102444800000).length; }""", sid)
+    page.evaluate("() => __FB.docs.set('pub/A', __FB.savedPubA)")
+    adoc = next((d for d in page.evaluate(evq, sid) if d["pid"] == pidA), {})
+    check("an event that reaches a player's record after the game is added once to that player's document and to the export",
+          late == 1 and sum(1 for e in adoc.get("late", []) if e.get("at") == 4102444800000) == 1, str((late, adoc.get("late"))))
     finals = [x for x in ex["submissions"] if x["is_final_answer"]]
     check("export has 7 submission rows (A changed once), 6 of them final, and 6 exposures",
           len(ex["submissions"]) == 7 and len(finals) == 6 and len(ex["exposures"]) == 6,
           str((len(ex["submissions"]), len(finals), len(ex["exposures"]))))
+    scols = H.evaluate("() => COLS.sessions")
+    srow = (ex.get("sessions") or [{}])[0]
+    check("export (M-19, M-49): sessions.csv records the scoring rule version and the rehearsal flag; this game is not a rehearsal",
+          "scoring_version" in scols and "is_rehearsal" in scols and srow.get("scoring_version") == "qhoot-score-v1" and srow.get("is_rehearsal") is False,
+          str((srow.get("scoring_version"), srow.get("is_rehearsal"))))
     cols = H.evaluate("() => COLS.questions")
+    oi = cols.index("origin")
     check("export (schema 5): questions.csv says each question's origin; human-written ones read as human",
-          cols[-4:] == ["origin", "ai_model", "ai_prompt_version", "ai_edited"] and all(x["origin"] == "human" and x["ai_model"] == "" and x["ai_edited"] == "" for x in ex["questions"]),
+          cols[oi:oi + 4] == ["origin", "ai_model", "ai_prompt_version", "ai_edited"] and all(x["origin"] == "human" and x["ai_model"] == "" and x["ai_edited"] == "" for x in ex["questions"]),
           str([(x["origin"], x["ai_model"], x["ai_edited"]) for x in ex["questions"]]))
+    check("export (schema 6): questions.csv carries the full question: label, goal, explanation, option feedback and reference URLs",
+          cols[-8:] == ["source_label", "goal", "explanation", "feedback_a", "feedback_b", "feedback_c", "feedback_d", "references"]
+          and all(x["explanation"] == q["explanation"] and [x["feedback_" + c] for c in "abcd"] == [str(f or "") for f in (q.get("optFeedback") or [""] * 4)] for x, q in zip(ex["questions"], Q))
+          and ex["questions"][2]["references"] == [{"kind": "url", "title": "CLRS 4e, Section 2.1", "url": "https://example.org/clrs-2-1", "text": ""}],
+          str(ex["questions"][2]["references"]))
+    cells = H.evaluate("() => csv([{ a: '=HYPERLINK(1)', b: '-1', c: '+3 more', d: 'Θ(n²)', e: -2, f: '@x' }], ['a', 'b', 'c', 'd', 'e', 'f']).split('\\r\\n')[1]")
+    check("CSV cells a spreadsheet would run as a formula get an apostrophe; numbers and math text are unchanged", cells == "'=HYPERLINK(1),-1,'+3 more,Θ(n²),-2,'@x", cells)
     with page.expect_download() as dl:
         H.click('[data-act="aiBatch"]')
     with zipfile.ZipFile(dl.value.path()) as z:
@@ -466,11 +547,41 @@ with sync_playwright() as pw:
         pjson = json.loads(z.read("provenance.json")) if "provenance.json" in names else {"reports": []}
     rows = pjson["reports"]
     check("the reports zip carries provenance: model, prompt version and evidence snapshot per report, keyed by research id",
-          pcsv.startswith("kind,pid,model,model_tier,prompt_version,evidence_snapshot,generated_at,generated_by,words,resources")
+          pcsv.startswith("kind,pid,version,parent_version,model,model_tier,prompt_version,evidence_snapshot,generated_at,generated_by,words,resources")
           and sorted(r["kind"] for r in rows) == ["class", "personal", "personal"]
           and all(r["model"] == "claude-sonnet-5-5" and r["prompt_version"] and r["evidence_snapshot"] and r["evidence"] for r in rows)
           and all(r["pid"].startswith("P-") for r in rows if r["kind"] == "personal") and "Alice" not in pcsv,
           str((names, [(r["kind"], r["pid"]) for r in rows])))
+    with zipfile.ZipFile(dl.value.path()) as z:
+        alltext = "".join(z.read(n).decode("utf-8") for n in z.namelist())
+    check("the reports zip contains no display name in any file or file name",
+          not any(x in alltext or x in " ".join(names) for x in ("Alice", "Bob")) and all(re.fullmatch(r"reports/P-[0-9a-f]{12}\.md", n) for n in names if n.startswith("reports/")), str(names))
+
+    # Regenerating a ready report keeps the first version (M-25). A failed regeneration leaves the ready text in place.
+    first_class = aidoc("_class")
+    page.evaluate("() => { for (const k of [...__FB.docs.keys()]) if (k.startsWith('aiQuota/')) __FB.docs.delete(k); __FB.aiFailNext = 5; }")
+    H.click('[data-act="aiClass"]')
+    for _ in range(200):
+        if (aidoc("_class").get("regen") or {}).get("status") == "failed": break
+        sleep(0.1)
+    check("a failed regeneration keeps the ready class report and records the failure",
+          aidoc("_class").get("status") == "ready" and aidoc("_class").get("md") == first_class["md"] and (aidoc("_class").get("regen") or {}).get("status") == "failed",
+          str((aidoc("_class").get("version"), aidoc("_class").get("regen"))))
+    page.evaluate("() => { for (const k of [...__FB.docs.keys()]) if (k.startsWith('aiQuota/')) __FB.docs.delete(k); __FB.aiFailNext = 0; }")
+    H.click('[data-act="aiClass"]')
+    for _ in range(200):
+        if aidoc("_class").get("version") == 2: break
+        sleep(0.1)
+    v1, v2 = get(f"data/users/H/profile/sessions/{sid}/ai/_class/versions/v1"), get(f"data/users/H/profile/sessions/{sid}/ai/_class/versions/v2")
+    check("regenerating the class report adds version 2 and keeps version 1 unchanged",
+          aidoc("_class").get("version") == 2 and aidoc("_class").get("parentVersion") == 1 and v1 and v2 and v1["md"] == first_class["md"] and v1["generatedAt"] == first_class["generatedAt"],
+          str((aidoc("_class").get("version"), bool(v1), bool(v2))))
+    with page.expect_download() as dl:
+        H.click('[data-act="aiBatch"]')
+    with zipfile.ZipFile(dl.value.path()) as z:
+        names2 = z.namelist(); rows2 = json.loads(z.read("provenance.json"))["reports"]
+    check("the reports zip then carries both class report versions with their parent",
+          "class-report-v1.md" in names2 and "class-report-v2.md" in names2 and [(r["version"], r["parent_version"]) for r in rows2 if r["kind"] == "class"] == [(1, None), (2, 1)], str(names2))
 
     # Northeastern email sign-in, with the mock recording links instead of mailing them.
     page.evaluate("() => __FB.addFrame('pE', 'E', 0)")
@@ -507,6 +618,75 @@ with sync_playwright() as pw:
     E3.goto(link2.replace("u=E2&", "u=E3&")); E3.wait_for_selector("text=Confirm your email", timeout=10000)
     E3.type("#neu", "student.f"); E3.click('[data-act="gateFinish"]'); E3.wait_for_selector('[role="alert"]', timeout=4000)
     check("a used link is refused with a request for a new one", "expired or was already used" in E3.inner_text('[role="alert"]') and E3.evaluate("() => S.gate.step") == "enter")
+
+    # End game early (M-18): the current question is revealed and scored before the game ends, and the early end is logged.
+    H.click('[data-act="home"]'); H.wait_for_selector('[data-act="launch"][data-id="set1"]', timeout=8000)
+    H.click('[data-act="launch"][data-id="set1"]'); H.wait_for_selector("#l_r"); H.fill("#l_t", "15"); H.fill("#l_r", "3")
+    check("the rehearsal box is unchecked by default", not H.is_checked("#l_reh"))
+    H.check("#l_reh")
+    if os.environ.get("E2E_SHOTS"): H.locator(".panel.stack").screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "launch-rehearsal.png"))
+    H.click('[data-act="createRoom"]'); H.wait_for_selector(".join-line b", timeout=8000); code3 = H.inner_text(".join-line b").strip()
+    A.click('[data-act="home"]'); A.wait_for_selector("#code", timeout=8000); sleep(2.0)  # let the home lists load and re-render first
+    A.fill("#code", code3); A.check("#consent"); A.click('[data-act="join"]'); A.wait_for_selector("text=You're in", timeout=8000)
+    H.wait_for_selector("text=1 ready", timeout=8000); H.click('[data-act="hStart"]')
+    sid3 = wait_status("question")["sid"]
+    A.wait_for_selector('[data-act="answer"]', timeout=6000); A.click(f'[data-act="answer"][data-i="{C[0]}"]'); wait_answers(sid3, 1, 0)
+    H.click('[data-act="hEnd"]'); H.wait_for_selector("text=revealed and scored first", timeout=4000); H.click('[data-act="mOk"]')
+    wait_status("ended", 15); sleep(0.5)
+    meta3 = get(f"data/users/H/profile/sessions/{sid3}") or {}
+    early = [e for e in meta3.get("hostEvents", []) if e.get("t") == "ended_early"]
+    logs3 = page.evaluate("(sid) => [...__FB.docs.keys()].filter((k) => k.startsWith(`data/users/H/profile/sessions/${sid}/log/`)).length", sid3)
+    b3 = (get("rooms/H/priv/board") or {})
+    check("End game during a question reveals and scores it first, ends the game, and logs the early end",
+          b3.get("sid") == sid3 and (b3.get("board") or {}).get("A", {}).get("c") == 1 and logs3 == 1
+          and len(early) == 1 and early[0].get("q") == 0 and early[0].get("played") == 1 and early[0].get("of") == 3,
+          str((logs3, early, (b3.get("board") or {}).get("A"))))
+    check("a session launched with the rehearsal box is marked as a rehearsal and records the scoring version",
+          meta3.get("rehearsal") is True and (meta3.get("scoring") or {}).get("version") == "qhoot-score-v1", str((meta3.get("rehearsal"), meta3.get("scoring"))))
+    wo = H.evaluate("""async (sid) => { const p = `${P.sContent(sid)}/c0`; const cur = await dget(p); const r = [];
+      for (const f of [() => DB.doc(p).set(cur), () => DB.doc(p).set({ qs: [] }), () => DB.doc(p).update({ qs: [] }), () => DB.doc(p).delete()])
+        r.push(await f().then(() => "ok", (e) => e.code));
+      return [r, (await dget(p)).qs.length]; }""", sid3)
+    check("the session's question snapshot is write-once: an identical rewrite passes, a change or delete is refused",
+          wo[0][0] == "ok" and all(str(c).replace("_", "-") == "permission-denied" for c in wo[0][1:]) and wo[1] == 3, str(wo))
+    H.click('[data-act="home"]'); H.wait_for_selector('[data-act="tab"][data-tab="sessions"]', timeout=8000); H.click('[data-act="tab"][data-tab="sessions"]')
+    H.wait_for_selector(f'[data-act="openSession"][data-id="{sid3}"]', timeout=8000)
+    labels = H.evaluate("() => [...document.querySelectorAll('.list .item')].map((e) => e.innerText)")
+    check("the hosted sessions list labels only the rehearsal session", sum(", rehearsal" in t for t in labels) == 1 and len(labels) >= 2, str(labels))
+    if os.environ.get("E2E_SHOTS"): H.locator(".list").first.screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "sessions-rehearsal.png"))
+
+    # Library file (M-13, M-14): an editor replaces the whole library from JSON; a file with one bad item is refused whole.
+    H.click('[data-act="home"]'); H.wait_for_selector('[data-act="tab"][data-tab="lib"]', timeout=8000); H.click('[data-act="tab"][data-tab="lib"]')
+    H.wait_for_selector('input[data-up="lib"]', state="attached", timeout=8000)
+    lib0 = get("meta/lib")
+    bad = {"version": "x", "items": [{"id": "ok1", "title": "A", "url": "https://example.org/a", "tags": "graph"},
+                                     {"id": "bad2", "title": "B", "url": "http://example.org/b", "tags": "graph"}]}
+    H.set_input_files('input[data-up="lib"]', files=[{"name": "bad.json", "mimeType": "application/json", "buffer": json.dumps(bad).encode()}])
+    H.wait_for_selector("#toast", timeout=4000); bad_msg = H.inner_text("#toast")
+    check("a library file with an http link is refused whole and the library is unchanged",
+          "item 2 (bad2) needs an https:// url" in bad_msg and get("meta/lib") == lib0, bad_msg)
+    good_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "AI_Resources.json")
+    good = json.load(open(good_path))
+    H.set_input_files('input[data-up="lib"]', good_path)
+    H.wait_for_selector('[data-act="mOk"]', timeout=4000); conf = H.inner_text(".modal-layer")
+    H.click('[data-act="mOk"]'); H.wait_for_selector("text=Library loaded", timeout=8000); sleep(0.3)
+    lib1 = get("meta/lib") or {}
+    it = lib1.get("items") or []
+    check("the prepared library file loads: every item, the file's version, a fingerprint and only the app's fields",
+          len(it) == len(good["items"]) == 107 and lib1.get("version") == good["version"] and len(lib1.get("hash", "")) == 16
+          and lib1.get("source") == "AI_Resources.json" and all(set(x) == {"id", "title", "url", "tags", "kind", "verified"} for x in it)
+          and [x["id"] for x in it] == [x["id"] for x in good["items"]] and "with the 107 in AI_Resources.json" in conf,
+          str((len(it), lib1.get("version"), lib1.get("hash"), conf[:120])))
+    rows = H.evaluate("() => document.querySelectorAll('table tbody tr').length")
+    info = H.inner_text("main")
+    check("the library tab lists the loaded items with their version and fingerprint",
+          rows == 107 and f"Library version {good['version']}, 107 items, fingerprint {lib1.get('hash')}" in info, str((rows, info[:300])))
+    if os.environ.get("E2E_SHOTS"):
+        H.evaluate("() => { document.querySelectorAll('table tbody tr').forEach((r, i) => { if (i > 4) r.style.display = 'none'; }); document.querySelector('[data-tab=\"lib\"]').closest('.tabs').scrollIntoView(); }")
+        for i, sel in enumerate(['.tabs ~ p.muted', '.tabs ~ p.small', '.panel:has(input[data-up="lib"])', '.table-wrap']):
+            if H.query_selector(sel): H.locator(sel).first.screenshot(path=os.path.join(os.environ["E2E_SHOTS"], f"library-load-{i}.png"))
+    cands = H.evaluate("() => rankResources(libItems(), 'merge sort divide and conquer', 3).map((r) => r.id)")
+    check("loaded items feed the report candidates", "clrs02-merge-sort" in cands, str(cands))
 
     # sign out
     A.click('[data-act="home"]'); A.wait_for_selector('[data-act="signOut"]', timeout=5000); A.click('[data-act="signOut"]')

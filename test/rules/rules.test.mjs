@@ -21,7 +21,7 @@ import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, collection, query, where, getDocs, serverTimestamp, Timestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, serverTimestamp, Timestamp } from "firebase/firestore";
 
 let env;
 const HOST = "host_uid_aaaaaaaaaaaaaaaaaaaa";
@@ -42,10 +42,11 @@ const as = (uid) => env.authenticatedContext(uid).firestore();
 const anon = () => env.unauthenticatedContext().firestore();
 async function seed(path, data) { await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), path), data); }); }
 
-async function seedRoom({ shownAgoMs, readS = 3, T = 15, status = "question", qIndex = 0, openNowAgoMs = null }) {
+async function seedRoom({ shownAgoMs, readS = 3, T = 15, status = "question", qIndex = 0, openNowAgoMs = null, members = [A, B] }) {
   const r = { sid: SID, code: "ABC123", hostId: HOST, status, qIndex, readS, q: { T, R: readS }, shownSrv: Timestamp.fromMillis(Date.now() - shownAgoMs) };
   if (openNowAgoMs != null) r.openNowSrv = Timestamp.fromMillis(Date.now() - openNowAgoMs);
   await seed(`rooms/${HOST}`, r);
+  for (const m of members) await seed(`rooms/${HOST}/members/${m}`, { sid: SID, code: "ABC123", at: 1 });
 }
 const answer = (uid, over = {}) => ({ uid, sid: SID, q: 0, ct: "sealed", srv: serverTimestamp(), mono: 1200, dev: "d1", ...over });
 const aid = (uid, q = 0, sid = SID) => `${uid}_${sid}_${q}`;
@@ -64,6 +65,25 @@ test("own data is private", async () => {
   await assertFails(setDoc(doc(as(B), `data/users/${A}/profile/sets/s1`), { title: "x" }));
 });
 
+test("a session's question snapshot is write-once, even for its owner", async () => {
+  const c0 = `data/users/${A}/profile/sessions/S1/content/c0`;
+  await assertSucceeds(setDoc(doc(as(A), c0), { qs: [{ prompt: "q1" }] }));
+  await assertSucceeds(setDoc(doc(as(A), c0), { qs: [{ prompt: "q1" }] }));
+  await assertFails(setDoc(doc(as(A), c0), { qs: [{ prompt: "changed" }] }));
+  await assertFails(updateDoc(doc(as(A), c0), { qs: [] }));
+  await assertFails(deleteDoc(doc(as(A), c0)));
+  await assertFails(setDoc(doc(as(B), `data/users/${A}/profile/sessions/S2/content/c0`), { qs: [] }));
+  // The rest of the owner's data, including the session record itself, stays editable and deletable.
+  const meta = `data/users/${A}/profile/sessions/S1`;
+  await assertSucceeds(setDoc(doc(as(A), meta), { status: "live" }));
+  await assertSucceeds(updateDoc(doc(as(A), meta), { status: "ended" }));
+  await assertSucceeds(deleteDoc(doc(as(A), `data/users/${A}/profile/sets/s1`)));
+  await assertFails(updateDoc(doc(as(B), meta), { status: "x" }));
+  await assertFails(deleteDoc(doc(as(B), meta)));
+  await assertFails(deleteDoc(doc(anon(), meta)));
+  await assertFails(updateDoc(doc(anon(), meta), { status: "x" }));
+});
+
 test("bank: everyone signed in reads, only admins write", async () => {
   await seed("bank/b0001", { prompt: "q" });
   await assertSucceeds(getDoc(doc(as(A), "bank/b0001")));
@@ -77,6 +97,67 @@ test("only the host writes its room", async () => {
   await assertSucceeds(getDoc(doc(as(A), `rooms/${HOST}`)));
   await assertFails(updateDoc(doc(as(A), `rooms/${HOST}`), { status: "ended" }));
   await assertSucceeds(updateDoc(doc(as(HOST), `rooms/${HOST}`), { status: "ended" }));
+});
+
+test("a room is readable by its host and current members only, and rooms cannot be listed", async () => {
+  await seedRoom({ shownAgoMs: 0, members: [A] });
+  await seed(`rooms/${HOST}/members/${B}`, { sid: "Sold", code: "ABC123", at: 1 });
+  await assertSucceeds(getDoc(doc(as(HOST), `rooms/${HOST}`)));
+  await assertSucceeds(getDoc(doc(as(A), `rooms/${HOST}`)));
+  await assertFails(getDoc(doc(as(B), `rooms/${HOST}`)));
+  await assertFails(getDoc(doc(as("stranger_uid_aaaaaaaaaaaaaaa"), `rooms/${HOST}`)));
+  await assertFails(getDocs(query(collection(as(A), "rooms"), where("code", "==", "ABC123"))));
+});
+
+test("joining needs the room's current code and sid while the game is open", async () => {
+  await seedRoom({ shownAgoMs: 0, members: [] });
+  const join = (uid, over = {}) => setDoc(doc(as(uid), `rooms/${HOST}/members/${uid}`), { sid: SID, code: "ABC123", at: 1, ...over });
+  await assertFails(join(A, { code: "ZZZ999" }));
+  await assertFails(join(A, { sid: "Sold" }));
+  await assertFails(join(A, { extra: true }));
+  await assertFails(setDoc(doc(as(B), `rooms/${HOST}/members/${A}`), { sid: SID, code: "ABC123", at: 1 }));
+  await assertSucceeds(join(A));
+  await assertSucceeds(getDoc(doc(as(A), `rooms/${HOST}/members/${A}`)));
+  await assertSucceeds(getDoc(doc(as(HOST), `rooms/${HOST}/members/${A}`)));
+  await assertFails(getDoc(doc(as(B), `rooms/${HOST}/members/${A}`)));
+  await updateDoc(doc(as(HOST), `rooms/${HOST}`), { status: "ended" });
+  await assertFails(join(B));
+});
+
+test("room codes: anyone signed in looks one up, only its host writes it, and codes cannot be listed", async () => {
+  await assertSucceeds(setDoc(doc(as(HOST), "codes/ABC123"), { hostId: HOST, sid: SID, at: 1 }));
+  await assertFails(setDoc(doc(as(A), "codes/XYZ789"), { hostId: HOST, sid: SID, at: 1 }));
+  await assertFails(setDoc(doc(as(A), "codes/ABC123"), { hostId: A, sid: SID, at: 1 }));
+  await assertFails(setDoc(doc(as(HOST), "codes/QQQ111"), { hostId: HOST, sid: SID, at: 1, name: "x" }));
+  await assertSucceeds(getDoc(doc(as(A), "codes/ABC123")));
+  await assertFails(getDocs(collection(as(A), "codes")));
+  await assertSucceeds(setDoc(doc(as(HOST), "codes/ABC123"), { hostId: HOST, sid: "S2", at: 2 }));
+  await assertFails(setDoc(doc(as(HOST), "codes/ABC123"), { hostId: A, sid: "S2", at: 2 }));
+  await assertFails(deleteDoc(doc(as(A), "codes/ABC123")));
+  await assertSucceeds(deleteDoc(doc(as(HOST), "codes/ABC123")));
+  await assertFails(getDoc(doc(anon(), "codes/ABC123")));
+});
+
+test("the full board is host-only; each player reads only their own score", async () => {
+  await seed(`rooms/${HOST}/priv/board`, { sid: SID, board: {} });
+  await seed(`rooms/${HOST}/me/${A}`, { sid: SID, rank: 1 });
+  await assertSucceeds(getDoc(doc(as(HOST), `rooms/${HOST}/priv/board`)));
+  await assertFails(getDoc(doc(as(A), `rooms/${HOST}/priv/board`)));
+  await assertFails(setDoc(doc(as(A), `rooms/${HOST}/priv/board`), { sid: SID, board: {} }));
+  await assertSucceeds(getDoc(doc(as(A), `rooms/${HOST}/me/${A}`)));
+  await assertSucceeds(getDoc(doc(as(HOST), `rooms/${HOST}/me/${A}`)));
+  await assertFails(getDoc(doc(as(B), `rooms/${HOST}/me/${A}`)));
+  await assertFails(setDoc(doc(as(A), `rooms/${HOST}/me/${A}`), { sid: SID, rank: 1 }));
+  await assertSucceeds(setDoc(doc(as(HOST), `rooms/${HOST}/me/${B}`), { sid: SID, rank: 2 }));
+});
+
+test("answer rejected from a signed-in account that is not a member of the session", async () => {
+  await seedRoom({ shownAgoMs: 5000, members: [A] });
+  await seed(`rooms/${HOST}/members/${B}`, { sid: "Sold", code: "ABC123", at: 1 });
+  await assertSucceeds(setDoc(ansRef(as(A), aid(A)), answer(A)));
+  await assertFails(setDoc(ansRef(as(B), aid(B)), answer(B)));
+  const C = "carol_uid_aaaaaaaaaaaaaaaaaaa";
+  await assertFails(setDoc(ansRef(as(C), aid(C)), answer(C)));
 });
 
 test("answer accepted inside the window with the server timestamp", async () => {
@@ -205,6 +286,16 @@ test("signed-out users are refused on every path", async () => {
   await assertFails(setDoc(ansRef(db, aid(A)), answer(A)));
   await assertFails(getDoc(doc(db, `pub/${A}`)));
   await assertFails(setDoc(doc(db, `pub/${A}`), { sid: SID, host: HOST }));
+  await seed("codes/ABC123", { hostId: HOST, sid: SID, at: 1 });
+  await seed(`rooms/${HOST}/me/${A}`, { sid: SID });
+  await assertFails(setDoc(doc(db, "codes/XYZ789"), { hostId: HOST, sid: SID, at: 1 }));
+  await assertFails(setDoc(doc(db, "codes/ABC123"), { hostId: HOST, sid: SID, at: 2 }));
+  await assertFails(deleteDoc(doc(db, "codes/ABC123")));
+  await assertFails(getDoc(doc(db, `rooms/${HOST}/members/${A}`)));
+  await assertFails(setDoc(doc(db, `rooms/${HOST}/members/${A}`), { sid: SID, code: "ABC123", at: 1 }));
+  await assertFails(getDoc(doc(db, `rooms/${HOST}/me/${A}`)));
+  await assertFails(setDoc(doc(db, `rooms/${HOST}/me/${A}`), { sid: SID }));
+  await assertFails(getDoc(doc(db, `rooms/${HOST}/priv/board`)));
 });
 
 test("the host writes report deliveries and a player writes their own public record", async () => {
