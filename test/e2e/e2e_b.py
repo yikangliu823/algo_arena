@@ -310,12 +310,13 @@ with sync_playwright() as pw:
     H.click('[data-act="createRoom"]'); H.wait_for_selector(".join-line b", timeout=8000)
     code = H.inner_text(".join-line b").strip()
     lob = H.evaluate("""() => { const q = document.querySelector('#qr').getBoundingClientRect(); const box = document.querySelector('.stage-inner');
-        const c = box.getBoundingClientRect(); const cs = getComputedStyle(box); const mid = c.left + parseFloat(cs.paddingLeft) + (c.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2;
-        const note = document.querySelector('.join-line');
-        return { off: Math.abs(q.left + q.width / 2 - mid), below: !!note && note.getBoundingClientRect().top >= q.bottom, text: document.querySelector('.joinboard').innerText }; }""")
-    check("the host lobby centres the QR code with one line below it: scan, sign in and enter the room code",
-          lob["off"] <= 2 and lob["below"] and lob["text"].strip().startswith(f"Scan the code, sign in and enter {code}") and "Join at" not in lob["text"]
-          and "Players see that" not in lob["text"], str({k: lob[k] for k in ("off", "below")}))
+        const left = box.getBoundingClientRect().left + parseFloat(getComputedStyle(box).paddingLeft);
+        const big = document.querySelector('.lob-code'); const note = document.querySelector('.join-line');
+        return { off: Math.abs(q.left - left), under: !!big && q.top >= big.getBoundingClientRect().bottom,
+                 below: !!note && note.getBoundingClientRect().top >= q.bottom, text: document.querySelector('.joinboard').innerText }; }""")
+    check("the host lobby puts the QR code in the left column under the room code, with one line below it: scan, sign in and enter the room code",
+          lob["off"] <= 2 and lob["under"] and lob["below"] and lob["text"].strip().startswith(f"Scan the code, sign in and enter {code}") and "Join at" not in lob["text"]
+          and "Players see that" not in lob["text"], str({k: lob[k] for k in ("off", "under", "below")}))
     if os.environ.get("E2E_SHOTS"):
         H.locator(".stage-inner").screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "host-lobby.png"))
     for F in (A, B):
@@ -442,12 +443,13 @@ with sync_playwright() as pw:
     if os.environ.get("E2E_SHOTS"):
         A.locator('[data-act="myDl"]').locator("xpath=../..").screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "report-caution.png"))
     lc = A.evaluate("() => { const a = [...document.querySelectorAll('.stage a')].find((x) => !x.classList.contains('btn')); return a ? getComputedStyle(a).color : null; }")
-    check("resource links on the dark stage use the high-contrast color", lc == "rgb(185, 211, 255)", str(lc))
+    check("resource links on the stage use the high-contrast color", lc == "rgb(17, 17, 17)", str(lc))
     dlg = H.evaluate("() => [reportDialog('x', null), reportDialog('x', { model: 'm', words: 1 })]")
     check("a student's own saved report shows the AI caution; the host's report view does not", caution in dlg[0] and caution not in dlg[1])
-    link = H.evaluate("() => { const d = document.createElement('div'); d.innerHTML = VIEWS.home(); const a = [...d.querySelectorAll('a')].find((x) => x.textContent === 'Study information'); return a ? [a.getAttribute('href'), a.target, a.rel, a.parentElement.textContent] : null; }")
-    check("the join tile links the study information in a new tab",
-          link and link[0] == "https://docs.google.com/document/d/1QRinrzUdTy6GWB_7RnLM2zMooF_lh6soGCuvGA50sQk/edit?usp=sharing" and link[1] == "_blank" and "noopener" in link[2] and "(opens in a new tab)" in link[3], str(link))
+    link = H.evaluate("() => { const d = document.createElement('div'); d.innerHTML = VIEWS.home(); const a = [...d.querySelectorAll('a')].find((x) => x.textContent === 'Click to learn more.'); return a ? [a.getAttribute('href'), a.target, a.rel, a.parentElement.textContent, a.getAttribute('aria-label')] : null; }")
+    check("the consent line ends with 'Click to learn more.', linking the study information in a new tab",
+          link and link[0] == "https://docs.google.com/document/d/1QRinrzUdTy6GWB_7RnLM2zMooF_lh6soGCuvGA50sQk/edit?usp=sharing" and link[1] == "_blank" and "noopener" in link[2]
+          and link[3].endswith("for this session. Click to learn more.") and link[4].startswith("Click to learn more") and "(opens in a new tab)" in link[4], str(link))
     calls = page.evaluate("() => __FB.aiCalls")
     check("every Anthropic call is made server-side with the secret key and the fixed system prompt", calls and all(c["key"] == "sk-test-secret" and "out_of_scope" in c["system"] for c in calls), str(len(calls)))
     check("no prompt sent to the AI contains a display name", not any(c["names"] for c in calls))
