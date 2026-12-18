@@ -252,3 +252,9 @@ the bottom of the screen with the same sentence, link and checkbox; its Confirm 
 ticked, and Cancel keeps the typed code. The bar has no dark scrim: the page fades into it. On the host side, Choose a
 question set and Create a set now match the Join game width. The consent text, consentAt and the join checks are
 unchanged; the e2e and I6 join steps now click Join game, tick the box and press Confirm.
+
+## Home wordmark from the pixel art (2026-12-18, owner approved)
+On the home, the header's wordmark now starts with the art's magenta pixel A (taller than the capitals, solid 3 px
+pixels) followed by "lgoArena" in bold Noto Sans Mono, on an 84 px header aligned with the content's left edge. Join and
+Host carry numbered labels, "01 / Player" and "02 / Host". Other pages keep the plain wordmark, and the home's copy,
+actions and flows are unchanged.
