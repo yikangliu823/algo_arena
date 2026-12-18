@@ -18,7 +18,7 @@
 <title>AlgoArena</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@300..800&family=Noto+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@300..800&family=Noto+Sans+Mono:wght@400..800&display=swap" rel="stylesheet">
 <script type="module" src="./platform-firebase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <style>
@@ -349,7 +349,11 @@ body:has(.stage-play) .topbar .chip{border-width:1.5px;border-color:currentColor
 :root{--mono:"Noto Sans Mono",ui-monospace,monospace;--hair:#C4C1BD}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 body:has(main.cw) .topbar .wrap{max-width:none;padding:0 48px}
-body:has(main.cw) .topbar .wordmark{font-family:var(--mono);font-weight:500;letter-spacing:.02em}
+/* on the home the art's pixel A is the wordmark's first letter, on the content's left edge (owner, 2026-12-18) */
+body:has(main.cw) .topbar .wrap{min-height:84px}
+.brand{display:inline-flex;align-items:baseline;font-family:var(--mono);font-weight:700;font-size:1.65rem;line-height:1;letter-spacing:-.01em;color:inherit}
+.brand-icon{height:27px;width:auto;flex:none;margin-right:3px}
+.cw-eyebrow{font-family:var(--mono);font-size:.8125rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:12px}
 main.home.cw{padding:0}
 .home.cw .cw-notes{padding:24px 48px 0}
 .cw-grid{display:grid;grid-template-columns:500px minmax(0,1fr);border-bottom:1px solid var(--hair)}
@@ -366,8 +370,9 @@ main.home.cw{padding:0}
 .home.cw label.check span{font-size:.85rem;line-height:1.6}
 @media (prefers-reduced-motion:no-preference){
   .home.cw-intro .tile>*{animation:cwIn .55s cubic-bezier(.2,.7,.2,1) calc(var(--cw-t,0s) + var(--d,0s)) both}
-  .home.cw-intro .join>:nth-child(2){--d:.08s}.home.cw-intro .host>:nth-child(1){--d:.16s}
-  .home.cw-intro .host>:nth-child(2){--d:.24s}.home.cw-intro .host>:nth-child(3){--d:.32s}
+  .home.cw-intro .join>:nth-child(2){--d:.05s}.home.cw-intro .join>:nth-child(3){--d:.1s}
+  .home.cw-intro .host>:nth-child(1){--d:.15s}.home.cw-intro .host>:nth-child(2){--d:.2s}
+  .home.cw-intro .host>:nth-child(3){--d:.25s}.home.cw-intro .host>:nth-child(4){--d:.3s}
   .home.cw-intro .cw-rest{animation:cwFade .6s calc(var(--cw-t,0s) + .45s) both}
 }
 @keyframes cwIn{from{opacity:0;transform:translateY(6px)}}
@@ -378,7 +383,8 @@ main.home.cw{padding:0}
   .cw-art{order:-1;min-height:0;padding:36px 48px;border-bottom:1px solid var(--hair)}
 }
 @media (max-width:640px){
-  body:has(main.cw) .topbar .wrap{padding:0 16px}
+  body:has(main.cw) .topbar .wrap{padding:0 16px;min-height:68px;gap:10px}
+  .brand{font-size:1.3rem}.brand-icon{height:18px}
   .cw-art{padding:28px 16px}
   .home.cw .tile{padding:28px 16px}
   .home.cw .tile h2{font-size:2rem}
@@ -742,7 +748,10 @@ document.addEventListener("keydown", (e) => {
   if (S.view === "play" && /^[1-4]$/.test(e.key) && !e.target.closest("input,textarea")) { const b = $(`[data-act="answer"][data-i="${Number(e.key) - 1}"]`); b && b.click(); }
 });
 function topbar() {
-  return `<header class="topbar"><div class="wrap"><button class="wordmark" data-act="home" aria-label="AlgoArena home">AlgoArena</button><span class="spacer"></span>
+  const mark = S.view === "home"
+    ? `<button class="wordmark brand" data-act="home" aria-label="AlgoArena home">${HOME_ART.icon()}<span class="brand-name">lgoArena</span></button>`
+    : `<button class="wordmark" data-act="home" aria-label="AlgoArena home">AlgoArena</button>`;
+  return `<header class="topbar"><div class="wrap">${mark}<span class="spacer"></span>
   ${S.uid ? `${S.view === "host" || S.view === "play" ? "" : `<button class="btn sm ghost" data-act="mute" aria-pressed="${AUDIO.muted}">${AUDIO.muted ? "Sound off" : "Sound on"}</button>`}
   ${S.profile && S.profile.displayName ? `<button class="chip" data-act="rename" title="Change display name">${esc(S.profile.displayName)}</button>` : ""}` : ""}</div></header>`;
 }
@@ -977,7 +986,7 @@ const HOME_ART = (() => {
   }
   function wake() { if (!running && !reduce) { running = true; requestAnimationFrame(frame); } }
   function typeWordmark() {
-    const wm = document.querySelector(".topbar .wordmark"); if (!wm) return;
+    const wm = document.querySelector(".topbar .brand-name"); if (!wm) return;
     const text = wm.textContent; wm.textContent = "";
     [...text].forEach((ch, i) => setTimeout(() => { wm.textContent += ch; }, 120 + i * 45));
   }
@@ -985,6 +994,11 @@ const HOME_ART = (() => {
   return {
     /** @return {number} seconds since the wordmark first appeared, 0 before that */
     elapsed: () => (t0 ? (performance.now() - t0) / 1000 : 0),
+    /** @return {string} the art's magenta A as solid pixels, for the home wordmark; gaps blur at letter size */
+    icon() {
+      const g = GLYPHS.A, cells = g.flatMap((line, r) => [...line].map((px, c) => px === "#" ? `M${c} ${r}h1v1h-1z` : "")).join("");
+      return `<svg class="brand-icon" viewBox="0 0 ${g[0].length} ${g.length}" fill="${COLOURS[0]}" shape-rendering="crispEdges" aria-hidden="true"><path d="${cells}"/></svg>`;
+    },
     /** @param {?Element} el the .cw-art box of the current home render */
     mount(el) {
       if (!el || el === box) return;
@@ -1007,9 +1021,9 @@ VIEWS.home = () => {
   const intro = HOME_ART.elapsed() < 1.2 ? " cw-intro" : "";
   return `<main class="home paper cw${intro}" style="--cw-t:-${HOME_ART.elapsed().toFixed(2)}s"><h1 class="sr-only">AlgoArena</h1>${active || playing ? `<div class="cw-notes">${active}${playing}</div>` : ""}
   <section class="cw-grid"><div class="cw-col">
-    <div class="tile join"><h2>Join a game</h2><div class="cw-join"><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(S.joinCode || joinPrefill())}"></label>
+    <div class="tile join"><div class="cw-eyebrow">01 / Player</div><h2>Join a game</h2><div class="cw-join"><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(S.joinCode || joinPrefill())}"></label>
       <button class="btn primary big" data-act="join">Join game</button></div></div>
-    <div class="tile host"><h2>Host a live game</h2><p>Pick a question set, put the join code on the projector, and run the questions at your pace. Everyone answers every question; speed and correctness decide the score.</p>
+    <div class="tile host"><div class="cw-eyebrow">02 / Host</div><h2>Host a live game</h2><p>Pick a question set, put the join code on the projector, and run the questions at your pace. Everyone answers every question; speed and correctness decide the score.</p>
       <div class="cw-host"><button class="btn primary big" data-act="tab" data-tab="sets">Choose a question set</button><button class="btn ghost" data-act="newSet">Create a set</button></div></div></div>
     <div class="cw-art" aria-hidden="true"><canvas></canvas></div></section>
   <section class="cw-rest">
