@@ -18,15 +18,15 @@
 <title>AlgoArena</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@300..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@300..800&family=Noto+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script type="module" src="./platform-firebase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <style>
 :root{
-  --bg:#FFFFFF; --surface:#FFFFFF; --surface-2:#F4F4F4; --ink:#111111; --muted:#555555; --soft:#8A8A8A; --line:#E2E2E2;
+  --bg:#F6F3EE; --surface:#FFFFFF; --surface-2:#E6E3DF; --ink:#111111; --muted:#555555; --soft:#8A8A8A; --line:#D1CFCB;
   --primary:#E3007D; --primary-hover:#B8006A; --ok:#15803D; --bad:#B3261E; --warn:#A86100;
   --a0:#E3007D; --a1:#00A3C4; --a2:#7AB800; --a3:#F09609;
-  --hi:#111111; --link:#111111; --well:#F4F4F4;
+  --hi:#111111; --link:#111111; --well:#E6E3DF;
   --btn-line:#CCCCCC; --btn-w:1px; --field-line:#8A8A8A; --field-w:1px; --bad-line:#E1A8A5; --rule:1px solid var(--line);
   --display:"Noto Sans", system-ui, sans-serif;
   --body:"Noto Sans", system-ui, -apple-system, sans-serif;
@@ -39,7 +39,7 @@ body:has(.stage-play){--btn-line:#111111;--btn-w:2px;--bad-line:var(--bad)}
 *,*::before,*::after{box-sizing:inherit}
 html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 img,video{max-width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--hi);outline-offset:3px}
@@ -52,7 +52,7 @@ a{color:var(--link);text-underline-offset:3px}
 .muted{color:var(--muted)}
 .small{font-size:.88rem}
 .wrap{max-width:1180px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
-.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 .topbar .wrap{display:flex;align-items:center;gap:14px;min-height:62px}
 .wordmark{font-family:var(--display);font-weight:600;font-size:1.2rem;letter-spacing:-.01em;background:none;border:0;padding:0;cursor:pointer}
 .topbar .chip{background:none;border:var(--btn-w) solid var(--btn-line);min-height:44px;line-height:40px;padding:0 14px;font-size:.95rem;color:inherit}
@@ -61,14 +61,14 @@ a{color:var(--link);text-underline-offset:3px}
 .chip.ok{background:#15803D;color:#fff}
 .chip.bad{background:#B3261E;color:#fff}
 .chip.warn{background:var(--a3);color:#111}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:var(--btn-w) solid var(--btn-line);padding:10px 18px;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);text-decoration:none;line-height:1.2;min-height:44px;transition:transform .08s ease}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:var(--btn-w) solid var(--btn-line);padding:10px 18px;font-weight:600;cursor:pointer;background:var(--surface);color:var(--ink);text-decoration:none;line-height:1.2;min-height:44px;transition:transform .08s ease}
 .btn:active{transform:translateY(1px) scale(.99)}
 .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
 .btn.danger{border-color:var(--bad-line);color:var(--bad)}
 .btn.big{font-size:1.2rem;padding:12px 28px;min-height:56px}
 .btn.sm{padding:8px 16px;min-height:44px;font-size:.88rem}
 .topbar .btn{font-size:.95rem}
-.btn[disabled]{background:#F4F4F4;border-color:#F4F4F4;color:#666;cursor:not-allowed}
+.btn[disabled]{background:var(--surface-2);border-color:var(--surface-2);color:var(--muted);cursor:not-allowed}
 @media (hover:hover){
   .btn:not([disabled],.primary,.danger,.gbtn):hover{background:var(--surface-2)}
   .btn.primary:not([disabled]):hover{background:var(--primary-hover);border-color:var(--primary-hover)}
@@ -114,7 +114,7 @@ td.wrap-cell{white-space:normal;min-width:240px}
 .modal-layer{z-index:95}
 .overlay{position:fixed;inset:0;background:rgba(17,17,17,.45);z-index:90;display:grid;place-items:center;padding:20px}
 .dialog{background:var(--surface);color:var(--ink);border:0;padding:28px;max-width:620px;width:100%;max-height:88vh;overflow:auto}
-/* ---------- Stage (game screens): flat tiles on white; a player's phone turns green when correct and navy on a miss ---------- */
+/* ---------- Stage (game screens): flat tiles on the paper ground; a player's phone turns green when correct and navy on a miss ---------- */
 .stage{background:var(--bg);color:var(--ink);min-height:calc(100vh - 62px);min-height:calc(100dvh - 62px)}
 .stage-play.is-correct,.stage-play.is-miss{--ink:#FFFFFF;--muted:#C9CDD6;--line:rgba(255,255,255,.18);--surface:rgba(255,255,255,.06);--surface-2:rgba(255,255,255,.1);
   --ok:#4ADE80;--bad:#FF8A8A;--warn:#FFC266;--hi:#FFFFFF;--link:#B9D3FF;--well:rgba(0,0,0,.22);--btn-line:rgba(255,255,255,.6);color-scheme:dark;background:#1C2636}
@@ -236,7 +236,7 @@ td.wrap-cell{white-space:normal;min-width:240px}
 .stage .rv-head.s{font-size:clamp(2.25rem,4.5vw,72px);letter-spacing:-.03em}
 .stage .rv-head.xs{font-size:clamp(1.75rem,3vw,48px);letter-spacing:-.02em;line-height:1.1}
 .rv-head .w{color:#8A8A8A}
-/* darker shades of B, C and D keep the large headline at 3:1 or more on white */
+/* darker shades of B, C and D keep the large headline at 3:1 or more on the paper ground */
 .rv-head .c0{color:#E3007D}.rv-head .c1{color:#007F9A}.rv-head .c2{color:#557F00}.rv-head .c3{color:#A86100}
 .rv-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:start}
 .why{font-size:1.3rem;line-height:1.45;margin:0;white-space:pre-wrap;max-width:65ch}
@@ -345,6 +345,46 @@ body:has(.stage-play) .topbar .chip{border-width:1.5px;border-color:currentColor
 .linkbtn{background:none;border:0;padding:0;min-height:44px;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .btn.gbtn{background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:600}
 
+/* ---------- Home: a hairline grid, Join and Host on the left, the pixel wordmark on the right ---------- */
+:root{--mono:"Noto Sans Mono",ui-monospace,monospace;--hair:#C4C1BD}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body:has(main.cw) .topbar .wrap{max-width:none;padding:0 48px}
+body:has(main.cw) .topbar .wordmark{font-family:var(--mono);font-weight:500;letter-spacing:.02em}
+main.home.cw{padding:0}
+.home.cw .cw-notes{padding:24px 48px 0}
+.cw-grid{display:grid;grid-template-columns:500px minmax(0,1fr);border-bottom:1px solid var(--hair)}
+.cw-col{border-right:1px solid var(--hair);display:flex;flex-direction:column}
+.home.cw .tile{display:block;border:0;padding:44px 48px}
+.home.cw .tile+.tile{border-top:1px solid var(--hair)}
+.home.cw .tile h2{font-size:2.5rem;font-weight:300;margin-bottom:18px}
+.home.cw .tile p{margin:0 0 22px;font-family:var(--mono);font-size:.95rem;line-height:1.7;color:#333}
+.cw-join{display:flex;flex-direction:column;gap:16px}
+.cw-art{display:flex;align-items:center;justify-content:center;padding:48px;min-width:0;min-height:620px;overflow:hidden}
+.cw-art canvas{display:block}
+.home.cw .cw-rest{padding:44px 48px 64px}
+.home.cw .muted.small,.home.cw label.check span{font-family:var(--mono)}
+.home.cw label.check span{font-size:.85rem;line-height:1.6}
+@media (prefers-reduced-motion:no-preference){
+  .home.cw-intro .tile>*{animation:cwIn .55s cubic-bezier(.2,.7,.2,1) calc(var(--cw-t,0s) + var(--d,0s)) both}
+  .home.cw-intro .join>:nth-child(2){--d:.08s}.home.cw-intro .host>:nth-child(1){--d:.16s}
+  .home.cw-intro .host>:nth-child(2){--d:.24s}.home.cw-intro .host>:nth-child(3){--d:.32s}
+  .home.cw-intro .cw-rest{animation:cwFade .6s calc(var(--cw-t,0s) + .45s) both}
+}
+@keyframes cwIn{from{opacity:0;transform:translateY(6px)}}
+@keyframes cwFade{from{opacity:0}}
+@media (max-width:900px){
+  .cw-grid{grid-template-columns:1fr}
+  .cw-col{border-right:0}
+  .cw-art{order:-1;min-height:0;padding:36px 48px;border-bottom:1px solid var(--hair)}
+}
+@media (max-width:640px){
+  body:has(main.cw) .topbar .wrap{padding:0 16px}
+  .cw-art{padding:28px 16px}
+  .home.cw .tile{padding:28px 16px}
+  .home.cw .tile h2{font-size:2rem}
+  .home.cw .cw-rest{padding:28px 16px 48px}
+  .home.cw .cw-notes{padding:16px 16px 0}
+}
 </style>
 </head>
 <body>
@@ -848,22 +888,123 @@ function joinPrefill() {
   try { const r = document.referrer && new URL(document.referrer); const c = r && r.searchParams.get("join"); if (c) return c.toUpperCase(); } catch {}
   return "";
 }
+/**
+ * The home page's pixel wordmark: it decodes in once per page load, then its letters stretch in turn.
+ * render() replaces the canvas, so mount() runs after every home render and keeps one clock.
+ */
+const HOME_ART = (() => {
+  const GLYPHS = {"A": [".####.", "##..##", "##..##", "##..##", "######", "##..##", "##..##", "##..##", "##..##"], "l": ["##", "##", "##", "##", "##", "##", "##", "##", "##"], "g": ["......", "......", "......", ".#####", "##..##", "##..##", "##..##", "##..##", ".#####", "....##", "##..##", ".####."], "o": ["......", "......", "......", ".####.", "##..##", "##..##", "##..##", "##..##", ".####."], "r": ["......", "......", "......", "##.###", "####..", "##....", "##....", "##....", "##...."], "e": ["......", "......", "......", ".####.", "##..##", "######", "##....", "##..##", ".####."], "n": ["......", "......", "......", "#####.", "##..##", "##..##", "##..##", "##..##", "##..##"], "a": ["......", "......", "......", ".####.", "....##", ".#####", "##..##", "##..##", ".#####"]};
+  // each glyph stretches by repeating a stem row, never a crossbar, so it stays readable
+  const STEM = { A: 6, l: 4, g: 5, o: 5, r: 6, e: 4, n: 6, a: 6 };
+  const COLOURS = ["#E3007D", "#00A3C4", "#7AB800", "#F09609"];
+  const MAX_STRETCH = 4, PERIOD_S = 4.8, INTRO_S = 1.2, GAP = 0.14;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ROWS = MAX_STRETCH + 9 + 13;
+  const letters = [];
+  [["Algo", MAX_STRETCH + 8], ["Arena", MAX_STRETCH + 21]].forEach(([word, base]) => {
+    let x = 0;
+    [...word].forEach((ch, n) => { letters.push({ ch, x, base, colour: COLOURS[n % 4], i: letters.length }); x += GLYPHS[ch][0].length + 1; });
+  });
+  const COLS = Math.max(...letters.map((l) => l.x + GLYPHS[l.ch][0].length));
+  const hash = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const revealAt = (c, r) => 0.12 + (c / COLS) * 0.42 + hash(c, r, 7) * 0.22;
+  let t0 = 0, box = null, ctx = null, cell = 10, lastKey = "", running = false, visible = true, glint = null, resizeObs = null, viewObs = null;
+
+  /** @return {!Array<!Array<number>>} [col, row] of each lit cell of letter l stretched by s rows */
+  function cellsOf(l, s) {
+    const out = [], g = GLYPHS[l.ch], stem = STEM[l.ch], top = l.base - 8;
+    g.forEach((line, r) => [...line].forEach((px, c) => {
+      if (px !== "#") return;
+      if (r < stem) out.push([l.x + c, top + r - s]);
+      else if (r === stem) for (let k = 0; k <= s; k++) out.push([l.x + c, top + r - k]);
+      else out.push([l.x + c, top + r]);
+    }));
+    return out;
+  }
+  function size() {
+    const cs = getComputedStyle(box), w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    cell = Math.max(4, Math.floor(matchMedia("(min-width: 901px)").matches ? Math.min(w / COLS, h / ROWS) : w / COLS));
+    const cv = box.firstElementChild, dpr = devicePixelRatio || 1;
+    if (cv.width === COLS * cell * dpr && ctx && ctx.canvas === cv) return;
+    cv.style.width = COLS * cell + "px"; cv.style.height = ROWS * cell + "px";
+    cv.width = COLS * cell * dpr; cv.height = ROWS * cell * dpr;
+    ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); lastKey = "";
+    if (reduce) draw(performance.now());
+  }
+  function tile(c, r, colour, scale) {
+    const inset = cell * GAP / 2, full = cell - 2 * inset, d = full * scale, o = inset + (full - d) / 2;
+    ctx.fillStyle = colour; ctx.fillRect(c * cell + o, r * cell + o, d, d);
+  }
+  function draw(now) {
+    const t = reduce ? Infinity : (now - t0) / 1000;
+    const idle = Math.max(0, t - INTRO_S);
+    const stretch = letters.map((l) => reduce ? 0 : Math.round(MAX_STRETCH * Math.max(0, Math.sin(2 * Math.PI * idle / PERIOD_S - l.i * 0.62)) ** 2));
+    const noise = t < INTRO_S ? Math.floor(t * 16) : -1;
+    if (!glint && !reduce && t > 2 && Math.random() < 0.012) glint = { l: letters[Math.floor(Math.random() * letters.length)], at: Math.random(), until: t + 0.18 };
+    if (glint && t > glint.until) glint = null;
+    const key = stretch.join() + "|" + noise + "|" + (glint ? glint.until : "");
+    if (key === lastKey) return;
+    lastKey = key; ctx.clearRect(0, 0, COLS * cell, ROWS * cell);
+    for (let i = 0; noise >= 0 && i < 70 * (1 - t / INTRO_S); i++) tile(Math.floor(hash(i, noise, 1) * COLS), Math.floor(hash(i, noise, 2) * ROWS), "#CCCCCC", 0.28);
+    letters.forEach((l, n) => {
+      const cells = cellsOf(l, stretch[n]), lit = glint && glint.l === l ? Math.floor(glint.at * cells.length) : -1;
+      cells.forEach(([c, r], m) => {
+        const since = t - revealAt(c, r);
+        if (since < 0) return;
+        if (since < 0.1) tile(c, r, "#8A8A8A", 0.3);
+        else if (since < 0.2) tile(c, r, l.colour, 0.62);
+        else tile(c, r, m === lit ? "#FFFFFF" : l.colour, 1);
+      });
+    });
+  }
+  function frame(now) {
+    if (!box || !box.isConnected || document.hidden || !visible) { running = false; return; }
+    draw(now); requestAnimationFrame(frame);
+  }
+  function wake() { if (!running && !reduce) { running = true; requestAnimationFrame(frame); } }
+  function typeWordmark() {
+    const wm = document.querySelector(".topbar .wordmark"); if (!wm) return;
+    const text = wm.textContent; wm.textContent = "";
+    [...text].forEach((ch, i) => setTimeout(() => { wm.textContent += ch; }, 120 + i * 45));
+  }
+  document.addEventListener("visibilitychange", wake);
+  return {
+    /** @return {number} seconds since the wordmark first appeared, 0 before that */
+    elapsed: () => (t0 ? (performance.now() - t0) / 1000 : 0),
+    /** @param {?Element} el the .cw-art box of the current home render */
+    mount(el) {
+      if (!el || el === box) return;
+      if (resizeObs) { resizeObs.disconnect(); viewObs.disconnect(); }
+      const first = !t0; if (first) t0 = performance.now();
+      box = el;
+      // resizing the canvas changes the box height on narrow screens, so it waits a frame instead of looping inside the observer
+      resizeObs = new ResizeObserver(() => requestAnimationFrame(size)); resizeObs.observe(box);
+      viewObs = new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); }); viewObs.observe(box);
+      size(); wake();
+      if (first && !reduce) typeWordmark();
+    },
+  };
+})();
+AFTER.home = () => HOME_ART.mount($(".cw-art"));
 VIEWS.home = () => {
   const tab = S.args.tab || "sets";
   const active = S.resumeRoom ? `<div class="notice" style="margin-bottom:18px"><b>You have a live game in progress</b> (room ${esc(S.resumeRoom.code)}, ${esc(S.resumeRoom.setTitle || "")}). <button class="btn sm primary" data-act="resumeHost">Resume hosting</button></div>` : "";
   const playing = S.resumePlay ? `<div class="notice" style="margin-bottom:18px"><b>You're in a live game</b> (room ${esc(S.resumePlay.code)}). <button class="btn sm primary" data-act="resumePlay">Rejoin</button></div>` : "";
-  return `<main class="home paper"><div class="wrap">${active}${playing}
-  <section class="hero">
-    <div class="tile host"><h2>Host a live game</h2><p>Pick a question set, put the join code on the projector, and run the questions at your pace. Everyone answers every question; speed and correctness decide the score.</p>
-      <div class="row" style="margin-top:auto"><button class="btn primary big" data-act="tab" data-tab="sets">Choose a question set</button><button class="btn ghost" data-act="newSet">Create a set</button></div></div>
-    <div class="tile join"><h2>Join a game</h2><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(joinPrefill())}"></label>
+  const intro = HOME_ART.elapsed() < 1.2 ? " cw-intro" : "";
+  return `<main class="home paper cw${intro}" style="--cw-t:-${HOME_ART.elapsed().toFixed(2)}s"><h1 class="sr-only">AlgoArena</h1>${active || playing ? `<div class="cw-notes">${active}${playing}</div>` : ""}
+  <section class="cw-grid"><div class="cw-col">
+    <div class="tile join"><h2>Join a game</h2><div class="cw-join"><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(joinPrefill())}"></label>
       <label class="check"><input type="checkbox" id="consent"><span>I understand the host of this game will see my answers, response times, and an AI-generated learning report for this session. <a href="${STUDY_INFO_URL}" target="_blank" rel="noopener noreferrer" aria-label="Click to learn more about the study (opens in a new tab)">Click to learn more.</a></span></label>
-      <button class="btn primary big" data-act="join">Join game</button></div>
-  </section>
+      <button class="btn primary big" data-act="join">Join game</button></div></div>
+    <div class="tile host"><h2>Host a live game</h2><p>Pick a question set, put the join code on the projector, and run the questions at your pace. Everyone answers every question; speed and correctness decide the score.</p>
+      <div class="row"><button class="btn primary big" data-act="tab" data-tab="sets">Choose a question set</button><button class="btn ghost" data-act="newSet">Create a set</button></div></div></div>
+    <div class="cw-art" aria-hidden="true"><canvas></canvas></div></section>
+  <section class="cw-rest">
   <div class="tabs" role="tablist">${[["sets", "sets"], ["bank", "bank"], ["sessions", "sessions"], ["reports", "reports"], ["lib", "resources"]].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join("")}</div>
   ${({ sets: homeSets, bank: homeBank, sessions: homeSessions, reports: homeReports, lib: homeLib })[tab]()}
   ${window.claude && window.claude.signOut ? '<p class="muted small" style="margin-top:32px">Signed in with Google. <button class="btn sm ghost" data-act="signOut">Sign out</button></p>' : ""}
-  </div></main>`;
+  </section></main>`;
 };
 ACT.tab = (el) => { S.args = { ...S.args, tab: el.dataset.tab }; rerender(); if (el.dataset.tab === "bank" && !S.bank) loadBank(); if (el.dataset.tab === "sets") { const t = $(".tabs"); t && t.scrollIntoView({ behavior: "smooth" }); } };
 function setMeta(s) { return [s.course, s.week && "Week " + s.week, s.topic].filter(Boolean).map(esc).join(", "); }
