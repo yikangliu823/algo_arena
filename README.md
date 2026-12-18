@@ -22,7 +22,7 @@ Stage B2 (this package): AI learning reports through a Cloud Function. See IMPRO
 - `firestore.rules`, `firebase.json`, `firestore.indexes.json`: database rules and CLI config.
 - `test/rules/`: rules tests for the Firebase emulator.
 - `test/e2e/`: browser test of the page on an in-memory Firebase stand-in (`python3 build_app.py && python3 e2e_b.py`, needs Python Playwright).
-- `tools/import-bank.mjs`: imports `data/bank.json` (252 questions) and sets `meta/admins`. `tools/build-from-2.1.1.py` rebuilds `site/index.html` from the frozen 2.1.1 page.
+- `tools/import-bank.mjs`: imports `data/bank.json` (252 questions) and sets `meta/admins`. `site/index.html` is the page's source and is edited directly (the 2.1.1 patch build was removed on 2026-12-09).
 
 ### Decisions
 

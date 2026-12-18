@@ -44,4 +44,5 @@ instruction, the user wins; otherwise they are non-negotiable.
 - Public JavaScript functions keep JSDoc type tags (`@param {Type}`, `@return {Type}`, `@throws`): Google JS style
   7.8 requires types, and `tsc` (verify/tsconfig.json, checkJs) reads them. Descriptions after a tag are dropped when
   obvious. This replaces round 2's "Google-style docstring on every function" (user decision, round 3).
-- site/index.html is generated; its comments live in tools/index-comments/*.json and follow the rules above.
+- site/index.html is the source of the page (the 2.1.1 patch build was removed on 2026-12-09); edit it directly,
+  and its comments follow the rules above.

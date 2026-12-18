@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
-  AlgoArena route B: the Live Classroom 2.1.1 page on GitHub Pages with Firebase (built by tools/build-from-2.1.1.py).
+  AlgoArena route B: the classroom quiz page on GitHub Pages with Firebase. Started from the Live Classroom 2.1.1 page;
+  since 2026-12-09 this file is the source and is edited directly.
 
   Author: Yikang (Richard) Liu, M.S. Candidate in Computer Science, Khoury College of Computer Sciences,
       Northeastern University
@@ -17,228 +18,317 @@
 <title>AlgoArena</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@300..800&display=swap" rel="stylesheet">
 <script type="module" src="./platform-firebase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <style>
 :root{
-  --bg:#F2F4FB; --surface:#FFFFFF; --surface-2:#E8ECF8; --ink:#0E1433; --muted:#535C82; --line:#D5DAEE;
-  --brand:#3A2BE0; --brand-ink:#FFFFFF; --ok:#0E9F6E; --bad:#D9304F; --warn:#B86E00;
-  --stage:#121C66; --stage-2:#1A278A; --stage-ink:#F4F6FF; --stage-muted:#B6BEEB; --grid:rgba(255,255,255,.06);
-  --a0:#E3345A; --a1:#E89A00; --a2:#0FA88F; --a3:#7F45F5;
-  --radius-lg:22px; --radius:14px; --radius-sm:9px;
-  --display:"Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
-  --body:"Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --bg:#FFFFFF; --surface:#FFFFFF; --surface-2:#F4F4F4; --ink:#111111; --muted:#555555; --soft:#8A8A8A; --line:#E2E2E2;
+  --primary:#E3007D; --primary-hover:#B8006A; --ok:#15803D; --bad:#B3261E; --warn:#A86100;
+  --a0:#E3007D; --a1:#00A3C4; --a2:#7AB800; --a3:#F09609;
+  --hi:#111111; --link:#111111; --well:#F4F4F4;
+  --btn-line:#CCCCCC; --btn-w:1px; --field-line:#8A8A8A; --field-w:1px; --bad-line:#E1A8A5; --rule:1px solid var(--line);
+  --display:"Noto Sans", system-ui, sans-serif;
+  --body:"Noto Sans", system-ui, -apple-system, sans-serif;
   color-scheme: light;
   box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#0B0F2C; --surface:#141A44; --surface-2:#1C2458; --ink:#EDEFFF; --muted:#A4AAD0; --line:#2A3274;
-    --brand:#7B6CFF; --brand-ink:#0B0F2C; --ok:#2BD39A; --bad:#FF5C7A; --warn:#FFB547;
-    --stage:#0A1150; --stage-2:#121B70; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0B0F2C; --surface:#141A44; --surface-2:#1C2458; --ink:#EDEFFF; --muted:#A4AAD0; --line:#2A3274;
-  --brand:#7B6CFF; --brand-ink:#0B0F2C; --ok:#2BD39A; --bad:#FF5C7A; --warn:#FFB547;
-  --stage:#0A1150; --stage-2:#121B70; color-scheme: dark;
-}
+/* the game phone keeps the approved 2 px ink lines; the projector's buttons use the host pages' thin grey ones (owner, 2026-12-17) */
+body:has(.stage){--field-line:#111111;--field-w:2px;--rule:2px solid var(--ink)}
+body:has(.stage-play){--btn-line:#111111;--btn-w:2px;--bad-line:var(--bad)}
 *,*::before,*::after{box-sizing:inherit}
 html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
 img,video{max-width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
-:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+:focus-visible{outline:2px solid var(--hi);outline-offset:3px}
 h1,h2,h3{font-family:var(--display);line-height:1.1;margin:0 0 .4em;letter-spacing:-.01em}
-h1{font-size:clamp(2rem,4.5vw,3.2rem);font-weight:800}
-h2{font-size:1.55rem;font-weight:750}
-h3{font-size:1.15rem;font-weight:700}
+h1{font-size:clamp(2.5rem,5vw,4rem);font-weight:300;letter-spacing:-.03em}
+h2{font-size:1.875rem;font-weight:300;letter-spacing:-.02em}
+h3{font-size:1.15rem;font-weight:600}
 p{margin:0 0 .8em}
-a{color:var(--brand)}
+a{color:var(--link);text-underline-offset:3px}
 .muted{color:var(--muted)}
 .small{font-size:.88rem}
-.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
 .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}
 .topbar .wrap{display:flex;align-items:center;gap:14px;min-height:62px}
-.wordmark{font-family:var(--display);font-weight:800;font-size:1.45rem;letter-spacing:-.02em;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;cursor:pointer}
-.wordmark .mk{width:30px;height:30px;border-radius:9px;background:var(--brand);display:grid;place-items:center}
-.wordmark .mk svg{width:18px;height:18px;fill:var(--brand-ink)}
+.wordmark{font-family:var(--display);font-weight:600;font-size:1.2rem;letter-spacing:-.01em;background:none;border:0;padding:0;cursor:pointer}
+.topbar .chip{background:none;border:var(--btn-w) solid var(--btn-line);min-height:44px;line-height:40px;padding:0 14px;font-size:.95rem;color:inherit}
 .spacer{flex:1}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;background:var(--surface-2);font-size:.85rem;white-space:nowrap}
-.chip.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
-.chip.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
-.chip.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:2px solid transparent;border-radius:var(--radius-sm);padding:10px 18px;font-weight:700;cursor:pointer;background:var(--surface-2);color:var(--ink);text-decoration:none;line-height:1.2;min-height:44px;transition:transform .08s ease}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;background:var(--surface-2);font-size:.85rem;white-space:nowrap}
+.chip.ok{background:#15803D;color:#fff}
+.chip.bad{background:#B3261E;color:#fff}
+.chip.warn{background:var(--a3);color:#111}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:var(--btn-w) solid var(--btn-line);padding:10px 18px;font-weight:600;cursor:pointer;background:transparent;color:var(--ink);text-decoration:none;line-height:1.2;min-height:44px;transition:transform .08s ease}
 .btn:active{transform:translateY(1px) scale(.99)}
-.btn.primary{background:var(--brand);color:var(--brand-ink)}
-.btn.ghost{background:transparent;border-color:var(--line)}
-.btn.danger{background:transparent;border-color:color-mix(in srgb,var(--bad) 50%,transparent);color:var(--bad)}
-.btn.big{font-size:1.2rem;padding:16px 28px;border-radius:var(--radius);min-height:60px}
-.btn.sm{padding:6px 12px;min-height:34px;font-size:.88rem}
-.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.danger{border-color:var(--bad-line);color:var(--bad)}
+.btn.big{font-size:1.2rem;padding:12px 28px;min-height:56px}
+.btn.sm{padding:8px 16px;min-height:44px;font-size:.88rem}
+.topbar .btn{font-size:.95rem}
+.btn[disabled]{background:#F4F4F4;border-color:#F4F4F4;color:#666;cursor:not-allowed}
+@media (hover:hover){
+  .btn:not([disabled],.primary,.danger,.gbtn):hover{background:var(--surface-2)}
+  .btn.primary:not([disabled]):hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+  .btn.danger:not([disabled]):hover{background:var(--bad);color:#fff}
+}
 .btn.pulse{animation:pulse 1.2s ease-in-out infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--brand) 25%,transparent)}}
+@keyframes pulse{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--primary) 25%,transparent)}}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .stack{display:flex;flex-direction:column;gap:12px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
-.panel.flat{border:0;background:var(--surface-2)}
-label.f{display:flex;flex-direction:column;gap:5px;font-weight:700;font-size:.92rem}
-label.f span.hint{font-weight:400;color:var(--muted);font-size:.85rem}.fgrid label.f span.hint{order:1}
-input[type=text],input[type=number],input[type=url],input:not([type]),select,textarea{border:1.5px solid var(--line);background:var(--surface);border-radius:var(--radius-sm);padding:10px 12px;min-height:44px;width:100%}
+.panel{border-top:var(--rule);padding:18px 0 0}
+.panel.flat{border:0;background:var(--surface-2);padding:16px 20px}
+label.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:.95rem}
+label.f span.hint{order:1;font-weight:400;color:var(--muted);font-size:.88rem}
+:where(label.f) :is(input,select,textarea){font-weight:400}
+input[type=text],input[type=number],input[type=url],input:not([type]),select,textarea{border:var(--field-w) solid var(--field-line);background:var(--surface);padding:10px 12px;min-height:44px;width:100%}
 textarea{min-height:84px;resize:vertical}
-input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--brand)}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--ink)}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 main{padding:26px 0 70px}
-.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:22px;align-items:stretch;margin-bottom:30px}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:stretch;margin-bottom:48px}
 @media (max-width:820px){.hero{grid-template-columns:1fr}}
-.tile{border-radius:var(--radius-lg);padding:28px;display:flex;flex-direction:column;gap:14px;min-height:230px;position:relative;overflow:hidden}
-.tile.host{background:var(--stage);color:var(--stage-ink);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px}
-.tile.host p{color:var(--stage-muted)}
-.tile.join{background:var(--surface);border:1px solid var(--line)}
-.tile h2{font-size:2rem}
-.codein{font-family:var(--display);font-size:2rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;text-align:center;min-height:64px!important}
-.tabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin-bottom:18px;overflow-x:auto}
-.tabs button{border:0;background:none;padding:10px 14px;font-weight:700;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;cursor:pointer;white-space:nowrap}
-.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--brand)}
-.list{display:flex;flex-direction:column;gap:10px}
-.item{display:flex;gap:14px;align-items:center;padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.tile{border-top:var(--rule);padding:20px 0 0;display:flex;flex-direction:column;gap:14px}
+.tile h2{font-size:clamp(2.25rem,3.5vw,3rem)}
+.tile p{color:var(--muted)}
+.codein{font-family:var(--display);font-size:2rem;font-weight:300;letter-spacing:.18em;text-transform:uppercase;text-align:center;min-height:64px!important}
+.tabs{display:flex;gap:0 32px;margin-bottom:24px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:0;min-height:44px;font-weight:300;font-size:clamp(2rem,3.6vw,3rem);letter-spacing:-.03em;line-height:1.15;color:var(--soft);cursor:pointer;white-space:nowrap}
+.tabs button:hover{color:var(--muted)}
+.tabs button[aria-selected=true]{color:var(--ink)}
+.list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.item{display:flex;gap:12px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line)}
 .item .grow{flex:1;min-width:0}
-.item .t{font-weight:700}
-.empty{padding:34px;text-align:center;border:2px dashed var(--line);border-radius:var(--radius);color:var(--muted)}
-.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
-table{border-collapse:collapse;width:100%;font-size:.93rem;background:var(--surface)}
-th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
-th{font-weight:700;background:var(--surface-2);position:sticky;top:0}
+.item .t{font-size:1.25rem;line-height:1.3}
+.empty{padding:40px 24px;text-align:center;background:var(--surface-2);color:var(--muted)}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.95rem;background:var(--surface)}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;background:var(--surface-2);position:sticky;top:0}
 td.wrap-cell{white-space:normal;min-width:240px}
 .num{text-align:right;font-variant-numeric:tabular-nums}
-.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;z-index:100;max-width:min(92vw,560px);font-weight:700;animation:pop .2s ease}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:min(92vw,560px);background:#111;color:#fff;padding:12px 20px;z-index:100;animation:pop .2s ease}
 .modal-layer{z-index:95}
-.modal-layer .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
-.overlay{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 75%,transparent);backdrop-filter:blur(6px);z-index:90;display:grid;place-items:center;padding:20px}
-.dialog{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:26px;max-width:620px;width:100%;max-height:88vh;overflow:auto}
-/* ---------- Stage (game screens) ---------- */
-.stage{background:var(--stage);color:var(--stage-ink);min-height:calc(100vh - 62px);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px}
-.stage .muted{color:var(--stage-muted)}
-.stage a{color:#B9D3FF;text-decoration:underline}
-.stage .btn{background:rgba(255,255,255,.12);color:var(--stage-ink)}
-.stage .btn.primary{background:#FFFFFF;color:var(--stage)}
-.stage .btn.ghost{background:transparent;border-color:rgba(255,255,255,.3)}
-.stage .panel{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14);color:var(--stage-ink)}
-.stage table{background:transparent}
-.stage th{background:rgba(255,255,255,.08)}
-.stage th,.stage td{border-color:rgba(255,255,255,.12)}
-.stage .table-wrap{border-color:rgba(255,255,255,.14)}
-.stage .chip{background:rgba(255,255,255,.14);color:var(--stage-ink)}
-.stage-inner{max-width:1280px;margin:0 auto;padding:22px 20px 60px}
-.stagebar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
-.joinboard{display:grid;grid-template-columns:auto 1fr;gap:30px;align-items:center}
-@media (max-width:860px){.joinboard{grid-template-columns:1fr}}
-.qr{background:#fff;border-radius:18px;padding:14px;width:min(300px,70vw);aspect-ratio:1}
+.overlay{position:fixed;inset:0;background:rgba(17,17,17,.45);z-index:90;display:grid;place-items:center;padding:20px}
+.dialog{background:var(--surface);color:var(--ink);border:0;padding:28px;max-width:620px;width:100%;max-height:88vh;overflow:auto}
+/* ---------- Stage (game screens): flat tiles on white; a player's phone turns green when correct and navy on a miss ---------- */
+.stage{background:var(--bg);color:var(--ink);min-height:calc(100vh - 62px);min-height:calc(100dvh - 62px)}
+.stage-play.is-correct,.stage-play.is-miss{--ink:#FFFFFF;--muted:#C9CDD6;--line:rgba(255,255,255,.18);--surface:rgba(255,255,255,.06);--surface-2:rgba(255,255,255,.1);
+  --ok:#4ADE80;--bad:#FF8A8A;--warn:#FFC266;--hi:#FFFFFF;--link:#B9D3FF;--well:rgba(0,0,0,.22);--btn-line:rgba(255,255,255,.6);color-scheme:dark;background:#1C2636}
+/* #C9CDD6 and #B9D3FF fall near 3:1 on green, so the correct screen uses white for both */
+.stage-play.is-correct{--muted:#FFFFFF;--link:#FFFFFF;background:linear-gradient(180deg,#15803D 0 45%,#0A3D1D 100%)}
+.stage h1{font-weight:300;font-size:clamp(2.25rem,5vw,3.5rem);letter-spacing:-.03em}
+.stage h3{font-weight:300;font-size:1.5rem}
+.stage b,.stage strong{font-weight:600}
+.stage-play .btn,.stage-play .chip{border-radius:999px}
+.stage-play .btn{border-width:1.5px}
+.stage-play .panel{background:var(--well);border:0;border-radius:16px;padding:16px;color:var(--ink)}
+.stage-host .ref{border-radius:0}
+.stage-host .btn:not([disabled]):not(.primary):hover{background:#111;color:#fff}
+.stage-play .notice{background:var(--well);border-radius:16px;color:var(--ink)}
+.stage-inner{margin:0 auto}
+.stage-host .stage-inner{max-width:1600px;padding:20px 48px 64px}
+.stage-play .stage-inner{max-width:560px;min-height:inherit;padding:14px 16px 32px;display:flex;flex-direction:column}
+.stagebar{display:flex;gap:12px 24px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.stagebar .chip{background:none;padding:0;border-radius:0;color:var(--muted);font-size:1.05rem}
+.stage-play .stagebar{gap:6px 16px;margin-bottom:14px}
+.stage-play .stagebar .chip{font-size:.95rem}
+.segs{display:flex;gap:4px;margin-bottom:12px}
+.segs i{flex:1;height:4px;border-radius:2px;background:currentColor;opacity:.2}.segs i.done{opacity:1}.segs i.now{opacity:.55}
+.stage .lbl{font-weight:300;font-size:1.9rem;letter-spacing:-.02em;line-height:1.15;margin:0 0 12px}
+.stage .lbl:not(:first-child){margin-top:28px}
+.lob-code{font-weight:300;font-size:clamp(4rem,16vw,260px);letter-spacing:-.04em;line-height:.95;white-space:nowrap;margin:0 0 .3em}
+.lob-code span{color:#8A8A8A}
+.lobby{display:grid;grid-template-columns:300px minmax(0,1fr);gap:48px;align-items:start}
+.qr{background:#fff;width:100%;max-width:300px;aspect-ratio:1}
 .qr svg{width:100%;height:100%;display:block}
-.bigcode{font-family:var(--display);font-weight:800;font-size:clamp(3.4rem,10vw,7.5rem);letter-spacing:.12em;line-height:1}
-.players{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
-.player{background:rgba(255,255,255,.14);padding:9px 16px;border-radius:999px;font-weight:700;font-size:1.05rem;animation:joinpop .45s cubic-bezier(.2,1.6,.4,1)}
+.join-line{font-size:1.35rem;font-weight:300;line-height:1.35;margin:18px 0 0}
+.join-line b{letter-spacing:.04em}
+.players{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.player{min-height:112px;display:flex;align-items:flex-end;padding:14px;background:var(--a1);color:#111;font-size:1.3rem;line-height:1.2;overflow-wrap:anywhere;animation:joinpop .45s cubic-bezier(.2,1.6,.4,1)}
+.player:nth-child(4n+1){background:var(--a0);color:#fff}.player:nth-child(4n+3){background:var(--a2)}.player:nth-child(4n){background:var(--a3)}
 @keyframes joinpop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes pop{0%{transform:translateX(-50%) scale(.9);opacity:0}100%{transform:translateX(-50%) scale(1);opacity:1}}
-.waiting-dots span{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--stage-ink);margin:0 4px;animation:bob 1.2s infinite ease-in-out}
+.waiting-dots span{display:inline-block;width:12px;height:12px;border-radius:50%;background:currentColor;margin:0 4px;animation:bob 1.2s infinite ease-in-out}
 .waiting-dots span:nth-child(2){animation-delay:.15s}.waiting-dots span:nth-child(3){animation-delay:.3s}
 @keyframes bob{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-12px);opacity:1}}
-.qhead{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:start}
-.qprompt{font-family:var(--display);font-weight:700;font-size:clamp(1.4rem,3vw,2.35rem);line-height:1.2;background:#fff;color:#0E1433;border-radius:var(--radius-lg);padding:22px 26px;white-space:pre-wrap;word-break:break-word}
-.qprompt img{display:block;margin-top:14px;max-height:42vh;border-radius:10px}
-.qprompt.small-p{font-size:clamp(1.1rem,2.2vw,1.6rem)}
-.ring{width:118px;height:118px;position:relative;flex-shrink:0}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring .num{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--display);font-weight:800;font-size:2.6rem;text-align:center}
-.ring circle{fill:none;stroke-width:10}
-.ring .track{stroke:rgba(255,255,255,.15)}
-.ring .bar{stroke:#fff;stroke-linecap:round;transition:stroke .3s}
-.ring.hurry .bar{stroke:#FFB547}
-.ring.reading .bar{stroke:var(--stage-muted)}
-.ring.reading .num{color:var(--stage-muted)}
+.stage-foot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:28px;font-size:1.15rem}
+.stage-foot>.muted{flex:0 1 40rem}
+.hq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:40px;align-items:start}
+.hq-topic{font-size:1.1rem;color:var(--muted);margin:14px 0 0}
+.hq-count{font-weight:300;font-size:clamp(2rem,4vw,3.5rem);letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.stage .hq-status{font-weight:300;font-size:clamp(2.5rem,6vw,5.5rem);letter-spacing:-.04em;line-height:1;margin:0}
+.qhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
+.qprompt{font-weight:300;line-height:1.2;white-space:pre-wrap;overflow-wrap:anywhere}
+.qprompt img{display:block;margin-top:14px;max-height:42vh;max-width:100%}
+.stage-host .qprompt{font-size:clamp(1.6rem,2.8vw,2.6rem);margin-top:18px}
+.stage-host .qprompt.small-p{font-size:clamp(1.25rem,2vw,1.8rem)}
+.stage-play .qprompt{font-size:1.6rem;line-height:1.25}
+.stage-play .qprompt.small-p{font-size:1.25rem}
+.stage-play .qprompt img{border-radius:12px}
 .readnote{margin-top:12px;font-size:1.1rem}
-.answers.locked .ans{filter:saturate(.7) brightness(.9)}
-.answers.locked .ans .g{opacity:.55}
+.ring{position:relative;flex-shrink:0}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:10}
+.ring .track{stroke:var(--line)}
+.ring .bar{stroke:var(--a0);stroke-linecap:round}
+.ring.reading .bar{stroke:var(--muted)}
+.ring .num{color:var(--a0);font-weight:300;font-variant-numeric:tabular-nums}
+.ring.reading .num{color:var(--muted)}
+.stage-host .ring{display:flex;flex-wrap:wrap;align-items:baseline}
+.stage-host .ring svg{display:none}
+.stage-host .ring .num{font-size:clamp(6rem,15vw,280px);letter-spacing:-.04em;line-height:.85}
+.stage-host .ring::after{content:"s left";font-weight:300;font-size:clamp(1.5rem,3.5vw,64px);letter-spacing:-.02em;color:var(--ink);margin-left:12px}
+.stage-host .ring.reading::after{content:"s to read"}
+.stage-play .ring{width:64px;height:64px}
+.stage-play .ring .num{position:absolute;inset:0;display:grid;place-items:center;font-size:1.5rem}
 .review{display:flex;flex-direction:column;gap:10px;margin-top:10px}
-.review details{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--surface)}
-.stage .review details{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14)}
-.review summary{cursor:pointer;font-weight:600}
+.review details{border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--surface)}
+.review details[open]{padding-bottom:10px}
+.review summary{cursor:pointer;padding:10px 0}
 .review summary .chip{margin-right:8px}
-.review h3{font-size:1rem;margin:14px 0 4px}
+.review h3{font-size:1rem;font-weight:600;margin:14px 0 4px}
 .review .opts{list-style:none;padding:0;margin:10px 0;display:flex;flex-direction:column;gap:6px}
 .review .opts li{padding:6px 10px;border-radius:8px;background:rgba(127,127,127,.12)}
 .review .opts li.right{outline:2px solid var(--ok)}
 .review .opts li.picked:not(.right){outline:2px dashed var(--bad)}
-.answers{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
-@media (max-width:640px){.answers{grid-template-columns:1fr}}
-.ans{display:flex;align-items:center;gap:16px;min-height:96px;border:0;border-radius:var(--radius);padding:16px 20px;color:#fff;text-align:left;font-size:clamp(1.05rem,2vw,1.4rem);font-weight:700;cursor:pointer;position:relative;transition:transform .12s ease,opacity .25s,filter .25s;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
-.ans .g{width:44px;height:44px;flex-shrink:0;display:grid;place-items:center;background:rgba(0,0,0,.16);border-radius:10px}
-.ans .g svg{width:26px;height:26px;fill:#fff}
-.ans .txt{flex:1;word-break:break-word;white-space:pre-wrap}
-.ans.c0{background:var(--a0)}.ans.c1{background:var(--a1)}.ans.c2{background:var(--a2)}.ans.c3{background:var(--a3)}
+.answers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ans{display:flex;align-items:center;gap:14px;border:0;text-align:left;color:#111;font-weight:400;cursor:pointer;position:relative;transition:transform .12s ease,opacity .25s,filter .25s}
+.ans.c0{background:var(--a0);color:#fff}.ans.c1{background:var(--a1)}.ans.c2{background:var(--a2)}.ans.c3{background:var(--a3)}
+.ans .g{flex-shrink:0;font-weight:600;line-height:1}
+.ans .txt{flex:1;overflow-wrap:anywhere;white-space:pre-wrap}
 .ans:not([disabled]):hover{transform:translateY(-2px)}
 .ans:not([disabled]):active{transform:scale(.98)}
 .ans[disabled]{cursor:default}
-.ans.dim{opacity:.32;filter:saturate(.4)}
-.ans.mine{outline:5px solid #fff;outline-offset:3px}
-.ans.correct{outline:5px solid #fff;outline-offset:3px;animation:flip .5s ease}
+.stage-host .ans{flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:clamp(140px,28vh,300px);padding:18px 20px;font-size:clamp(1.3rem,2.4vw,3rem);line-height:1.15}
+.stage-host .ans .g{font-size:clamp(1.5rem,2.4vw,2.2rem)}
+.stage-host .ans .txt{flex:0 1 auto}
+.stage-play .answers{grid-template-columns:1fr;margin-top:auto;padding-top:20px}
+.stage-play .ans{min-height:64px;border-radius:16px;padding:10px 14px 10px 10px;font-size:1.35rem;line-height:1.2}
+.stage-play .ans .g{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:1.3rem;background:rgba(17,17,17,.85);color:#fff}
+.stage-play .ans.dim{opacity:.32;filter:saturate(.4)}
+.stage-play .ans.mine,.stage-play .ans.correct{outline:3px solid var(--hi);outline-offset:3px}
+.stage-play .ans.correct{animation:flip .5s ease}
 @keyframes flip{0%{transform:rotateX(70deg)}100%{transform:rotateX(0)}}
-.ans .badge{position:absolute;top:10px;right:12px;background:rgba(0,0,0,.25);border-radius:999px;padding:2px 10px;font-size:.85rem}
-.ans .count{font-family:var(--display);font-size:1.6rem;font-weight:800}
-.distbars{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:end;height:200px;margin:12px 0 6px}
-.distbars .b{border-radius:10px 10px 4px 4px;position:relative;transition:height .6s cubic-bezier(.2,.9,.3,1);min-height:6px}
-.distbars .b span{position:absolute;top:-34px;left:0;right:0;text-align:center;font-family:var(--display);font-weight:800;font-size:1.5rem}
-.distbars .b.c0{background:var(--a0)}.distbars .b.c1{background:var(--a1)}.distbars .b.c2{background:var(--a2)}.distbars .b.c3{background:var(--a3)}
-.distbars .b.right::after{content:"Correct";position:absolute;bottom:8px;left:0;right:0;text-align:center;color:#fff;font-weight:700;font-size:.85rem}
-.board{display:flex;flex-direction:column;gap:8px}
-.brow{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:rgba(255,255,255,.1);border-radius:12px;padding:10px 14px;font-weight:700;font-size:1.1rem}
-.brow .rk{font-family:var(--display);font-weight:800;font-size:1.3rem;text-align:center}
-.brow .sc{font-family:var(--display);font-weight:800;font-variant-numeric:tabular-nums}
-.brow.me{background:#fff;color:var(--stage)}
-.brow .stk{font-size:.8rem;font-weight:700;background:#FFB547;color:#1b1300;border-radius:999px;padding:1px 8px;margin-left:8px}
-.feedback-big{font-family:var(--display);font-weight:800;font-size:clamp(2.2rem,7vw,4.2rem);text-align:center;margin:10px 0}
-.pts{font-family:var(--display);font-weight:800;font-size:clamp(2.6rem,9vw,5rem);text-align:center;font-variant-numeric:tabular-nums}
-.streak{display:inline-block;background:#FFB547;color:#1b1300;padding:8px 18px;border-radius:999px;font-weight:800;font-size:1.15rem;animation:joinpop .5s cubic-bezier(.2,1.6,.4,1)}
-.resultcard{max-width:640px;margin:0 auto;text-align:center}
-.lockbox{text-align:center;padding:40px 10px}
-.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
-.kv div{background:rgba(127,127,127,.1);border-radius:12px;padding:12px 14px}
-.kv b{display:block;font-family:var(--display);font-size:1.6rem;font-weight:800;line-height:1.1}
-.kv small{color:inherit;opacity:.75}
-.podium{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;align-items:end;max-width:760px;margin:20px auto}
-.podium .p{background:rgba(255,255,255,.12);border-radius:16px 16px 6px 6px;text-align:center;padding:14px 8px;display:flex;flex-direction:column;justify-content:flex-end}
-.podium .p .nm{font-weight:800;font-size:1.15rem;word-break:break-word}
-.podium .p .s{font-family:var(--display);font-weight:800;font-size:1.5rem}
-.podium .p1{height:250px;background:#fff;color:var(--stage)}.podium .p2{height:190px}.podium .p3{height:150px}
+.stage-play .ans .badge{margin-left:auto;flex-shrink:0;background:rgba(17,17,17,.85);color:#fff;border-radius:999px;padding:3px 10px;font-size:.85rem;font-weight:600}
+/* during reading time the bars stay neutral and only the letter carries the option's color */
+.stage-play .answers.locked .ans{background:var(--surface-2);color:var(--ink)}
+.stage-play .answers.locked .ans.c0 .g{background:var(--a0);color:#fff}.stage-play .answers.locked .ans.c1 .g{background:var(--a1);color:#111}
+.stage-play .answers.locked .ans.c2 .g{background:var(--a2);color:#111}.stage-play .answers.locked .ans.c3 .g{background:var(--a3);color:#111}
+.distbars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;height:clamp(220px,34vh,320px)}
+.distbars .bc{display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.distbars .n{height:3rem;display:flex;align-items:flex-end;padding-bottom:6px;font-weight:300;font-size:clamp(1.8rem,3vw,2.75rem);letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
+.distbars .b{height:calc((100% - 3rem) * var(--h));min-height:56px;display:flex;align-items:flex-end;padding:14px 16px;font-weight:600;font-size:clamp(1.5rem,2.4vw,2.2rem);line-height:1;color:#111}
+.distbars .b.c0{background:var(--a0);color:#fff}.distbars .b.c1{background:var(--a1)}.distbars .b.c2{background:var(--a2)}.distbars .b.c3{background:var(--a3)}
+/* wrong options fade only their fill, so the letter keeps full contrast */
+.distbars.revealed .b:not(.right){color:#111}
+.distbars.revealed .b.c0:not(.right){background:color-mix(in srgb,var(--a0) 35%,#fff)}.distbars.revealed .b.c1:not(.right){background:color-mix(in srgb,var(--a1) 35%,#fff)}
+.distbars.revealed .b.c2:not(.right){background:color-mix(in srgb,var(--a2) 35%,#fff)}.distbars.revealed .b.c3:not(.right){background:color-mix(in srgb,var(--a3) 35%,#fff)}
+.distopts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px;font-size:1.05rem;line-height:1.3}
+.distopts span{overflow-wrap:anywhere;white-space:pre-wrap}
+.rv-q{font-size:1.15rem;color:var(--muted);margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.rv-q img{display:block;max-height:18vh;margin-top:8px}
+.stage .rv-head{font-weight:300;font-size:clamp(3.5rem,11vw,170px);letter-spacing:-.04em;line-height:.95;margin:0 0 28px;overflow-wrap:anywhere;text-wrap:balance}
+.stage .rv-head.m{font-size:clamp(2.75rem,7vw,110px)}
+.stage .rv-head.s{font-size:clamp(2.25rem,4.5vw,72px);letter-spacing:-.03em}
+.stage .rv-head.xs{font-size:clamp(1.75rem,3vw,48px);letter-spacing:-.02em;line-height:1.1}
+.rv-head .w{color:#8A8A8A}
+/* darker shades of B, C and D keep the large headline at 3:1 or more on white */
+.rv-head .c0{color:#E3007D}.rv-head .c1{color:#007F9A}.rv-head .c2{color:#557F00}.rv-head .c3{color:#A86100}
+.rv-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:start}
+.why{font-size:1.3rem;line-height:1.45;margin:0;white-space:pre-wrap;max-width:65ch}
+.rv-opts{margin:0;padding-left:1.2em;font-size:1.1rem}
+.board{display:flex;flex-direction:column}
+.brow{display:grid;grid-template-columns:2.5rem minmax(0,1fr) auto;gap:14px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:1.3rem}
+.brow .rk{color:var(--muted);font-variant-numeric:tabular-nums}
+.brow .sc{font-weight:600;font-variant-numeric:tabular-nums}
+.brow .stk{font-size:.8rem;font-weight:600;background:var(--a3);color:#111;padding:2px 8px;margin-left:10px;vertical-align:middle}
+.resultcard,.lockbox{text-align:left}
+.stage-play .resultcard,.stage-play .lockbox{margin-top:auto;padding-top:24px}
+.stage-play .resultcard ~ .answers{margin-top:0}
+.stage-play h1{font-size:clamp(2.25rem,11vw,3.25rem)}
+.feedback-big{font-weight:300;font-size:clamp(2.75rem,15vw,4rem);letter-spacing:-.03em;line-height:1;margin:0 0 6px}
+.pts{font-weight:300;font-size:clamp(3.5rem,22vw,5.5rem);letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums;margin:4px 0 0}
+.streak{display:inline-block;background:#fff;color:#15803D;padding:6px 14px;border-radius:999px;font-weight:600;font-size:1rem;margin-top:10px;animation:joinpop .5s cubic-bezier(.2,1.6,.4,1)}
+.sw.big{width:90px;height:90px;border-radius:20px;font-size:2.75rem;margin-bottom:18px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 24px}
+.kv div{border-top:var(--rule);padding-top:10px}
+.kv b{display:block;font-weight:300;font-size:2.5rem;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.kv small{color:var(--muted);font-size:.95rem}
+.stage .fr-head{font-weight:300;font-size:clamp(3rem,12vw,190px);letter-spacing:-.04em;line-height:.95;text-transform:lowercase;margin:0 0 24px}
+.fr-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:56px;align-items:end}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
+.podium .p{display:flex;flex-direction:column;justify-content:space-between;padding:18px;color:#111}
+.podium .p1{height:clamp(240px,42vh,390px);background:var(--a0);color:#fff}.podium .p2{height:clamp(200px,33vh,300px);background:var(--a1)}.podium .p3{height:clamp(170px,26vh,240px);background:var(--a3)}
+.podium .rk{font-weight:300;font-size:clamp(4rem,8vw,120px);letter-spacing:-.04em;line-height:.9}
+.podium .nm{font-size:clamp(1.3rem,2vw,1.9rem);line-height:1.15;overflow-wrap:anywhere}
+.podium .s{font-weight:600;font-size:1.2rem}
+@media (max-width:860px){.lobby,.hq,.rv-grid,.fr-grid{grid-template-columns:1fr;gap:28px}.stage-host .stage-inner{padding:16px 20px 48px}}
+body:has(.stage-play.is-miss){background:#1C2636}
+body:has(.stage-play.is-correct){background:#0A3D1D}
+body:has(.stage-play.is-miss)::before,body:has(.stage-play.is-miss) .topbar{background:#1C2636;color:#fff;border-bottom-color:rgba(255,255,255,.14)}
+body:has(.stage-play.is-correct)::before,body:has(.stage-play.is-correct) .topbar{background:#15803D;color:#fff;border-bottom-color:rgba(255,255,255,.18)}
+body:has(.stage-host) .topbar .wrap{max-width:1600px;padding:0 48px}
+body:has(.stage-play) .topbar .wrap{max-width:560px;padding:0 16px}
+body:has(.stage-play) .topbar .chip{border-width:1.5px;border-color:currentColor;border-radius:999px;line-height:41px}
+/* Phone-width pages outside the game (sign-in, display name, home) and dialogs over them or over the game phone: pills, rounded fields and light headings, as on the game phone */
+@media (max-width:640px){
+  body:has(.paper){--btn-line:#111111;--btn-w:2px;--field-line:#111111;--field-w:2px;--bad-line:var(--bad);--rule:2px solid var(--ink)}
+  .paper{min-height:calc(100vh - 62px)}
+  .paper .wrap{padding:0 16px}
+  .paper h1{font-size:clamp(2.25rem,11vw,3.25rem)}
+  :where(.paper,.paper~.overlay,.stage-play~.overlay) :is(h1,h2,h3){font-weight:300;letter-spacing:-.02em}
+  :is(.paper,.paper~.overlay,.stage-play~.overlay) :is(.btn,.chip){border-radius:999px}
+  :is(.paper,.paper~.overlay,.stage-play~.overlay) .btn{border-width:1.5px}
+  :is(.paper,.paper~.overlay,.stage-play~.overlay) .btn.big{padding:16px 28px}
+  :is(.paper,.paper~.overlay,.stage-play~.overlay) :is(b,strong){font-weight:600}
+  :where(.paper,.stage-play)~.overlay h2{font-size:1.55rem}
+  :is(.paper,.paper~.overlay,.stage-play~.overlay) label.f{font-weight:400;font-size:1rem}
+  :is(.paper,.paper~.overlay,.stage-play~.overlay) label.f :is(input,textarea,select):not(.codein){border-radius:16px;min-height:52px;padding:12px 14px}
+  .paper .btn.gbtn{border-width:1px}
+  .paper .emailbox{border-radius:16px;min-height:52px;padding:0 14px}
+  .home .hero{gap:24px;margin-bottom:30px}
+  .home .tile{border:0;padding:0;gap:12px}
+  .home .tile h2{font-size:2.25rem}
+  .home .tile.join{border-top:1px solid var(--line);padding-top:24px}
+  .home .codein{border-radius:16px}
+  .home .tabs{flex-wrap:wrap;gap:0 20px}
+  .home .tabs button{font-size:1.75rem}
+  .home .notice{border-radius:16px}
+  :is(.paper,.stage-play)~.overlay{padding:12px}
+  :is(.paper,.stage-play)~.overlay .dialog{border:0;border-radius:16px;padding:20px}
+  body:has(.paper,.stage-play) .toast{border-radius:16px}
+  body:has(.paper) .topbar .wrap{padding:0 16px}
+  body:has(.paper) .topbar :is(.chip,.btn){border-width:1.5px;border-radius:999px}
+  body:has(.paper) .topbar .btn{padding:6px 12px}
+  body:has(.paper) .topbar .chip{line-height:41px}
+}
 .dash{display:grid;grid-template-columns:2fr 1fr;gap:18px;margin-top:18px}
 @media (max-width:980px){.dash{grid-template-columns:1fr}}
 .refs{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .ref{background:rgba(127,127,127,.12);border-radius:12px;padding:12px 14px}
 .ref video,.ref img{max-height:360px;border-radius:8px;display:block;margin-top:8px}
-.md h1{font-size:1.6rem}.md h2{font-size:1.2rem;margin-top:1.1em}.md ul{padding-left:1.2em;margin:.3em 0 .8em}.md li{margin:.2em 0}
-.qcard{border:1px solid var(--line);border-radius:var(--radius);padding:16px;background:var(--surface)}
-.qcard .opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;font-size:.92rem}
-.qcard .opt{padding:6px 10px;border-radius:8px;background:var(--surface-2)}
-.qcard .opt.right{background:color-mix(in srgb,var(--ok) 20%,transparent);font-weight:700}
-.vstat{font-weight:700}.vstat.bad{color:var(--bad)}.vstat.warn{color:var(--warn)}.vstat.ok{color:var(--ok)}
+.md h1{font-size:1.6rem}.md h2{font-size:1.2rem;font-weight:600;margin-top:1.1em}.md ul{padding-left:1.2em;margin:.3em 0 .8em}.md li{margin:.2em 0}
+.qcard{padding:18px 0;border-bottom:1px solid var(--line)}
+.qcard .opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px;font-size:.95rem}
+.qcard .opt{padding:8px 12px;background:var(--surface-2)}
+.qcard .opt.right{background:color-mix(in srgb,var(--ok) 14%,#fff);font-weight:600}
+.vstat{font-weight:600}.vstat.bad{color:var(--bad)}.vstat.warn{color:var(--warn)}.vstat.ok{color:var(--ok)}
 .expls{margin:8px 0 0}.expls>div{margin-top:2px}
 .audit{color:var(--muted)}.audit p{margin:4px 0 0}
 .dgrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
 @media (max-width:480px){.dgrid3{grid-template-columns:repeat(2,minmax(0,1fr))}.dgrid3 label:last-child{grid-column:1/-1}}
-.opted{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:12px;border-radius:12px;background:var(--surface-2)}
-.sw{width:30px;height:30px;border-radius:8px;display:grid;place-items:center}
-.sw svg{width:18px;height:18px;fill:#fff}
-.sw.c0{background:var(--a0)}.sw.c1{background:var(--a1)}.sw.c2{background:var(--a2)}.sw.c3{background:var(--a3)}
+.opted{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:12px;background:var(--surface-2)}
+.sw{width:30px;height:30px;display:grid;place-items:center;font-size:1.15rem;font-weight:600;line-height:1;color:#111}
+.sw.c0{background:var(--a0);color:#fff}.sw.c1{background:var(--a1)}.sw.c2{background:var(--a2)}.sw.c3{background:var(--a3)}
 .spark{width:100%;height:auto;display:block}
-.notice{border-left:4px solid var(--brand);background:var(--surface-2);padding:12px 14px;border-radius:0 10px 10px 0}
-.stage .notice{background:rgba(255,255,255,.1);border-color:#fff}
+.notice{background:var(--surface-2);padding:12px 14px}
 .hide{display:none!important}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-.tile.host .btn.ghost{color:var(--stage-ink);border-color:rgba(255,255,255,.35)}
 .codein::placeholder{opacity:.3}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:.88rem;font-weight:400}
 .check input{flex-shrink:0;margin-top:2px}
@@ -248,20 +338,12 @@ td.wrap-cell{white-space:normal;min-width:240px}
 .topbar .chip{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .btn.big{white-space:normal;text-wrap:balance;text-align:center}
 @media (max-width:640px){.item{flex-wrap:wrap}.item .grow{flex-basis:100%}}
-@media (max-width:420px){.wordmark .mk{display:none}}
-.emailbox{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);min-height:44px;padding:0 12px;cursor:text}
-.emailbox:focus-within{outline:3px solid var(--brand);outline-offset:2px}.emailbox.bad{border-color:var(--bad)}
+.emailbox{display:flex;align-items:center;border:var(--field-w) solid var(--field-line);background:var(--surface);min-height:44px;padding:0 12px;cursor:text}
+.emailbox:focus-within{outline:2px solid var(--hi);outline-offset:3px}.emailbox.bad{border-color:var(--bad)}
 .emailbox input{border:0;padding:10px 0;min-height:0;flex:1;min-width:0;background:transparent;outline:none}
 .emailbox .dom{color:var(--muted);white-space:nowrap}
-.linkbtn{background:none;border:0;padding:0;color:var(--brand);text-decoration:underline;text-underline-offset:3px;font-weight:700;cursor:pointer}
+.linkbtn{background:none;border:0;padding:0;min-height:44px;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .btn.gbtn{background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:600}
-@media (max-width:640px){
-  .qhead{grid-template-columns:1fr;gap:10px}
-  .qhead .ring{order:-1;width:78px;height:78px;justify-self:end;margin-bottom:-4px}
-  .qhead .ring .num{font-size:1.8rem}
-  .ans{min-height:76px}
-  .stage-inner{padding:14px 14px 50px}
-}
 
 </style>
 </head>
@@ -299,12 +381,6 @@ const fmtS = (ms) => ms == null ? "–" : (ms / 1000).toFixed(1) + " s";
 const pct = (a, b) => b ? Math.round((100 * a) / b) + "%" : "–";
 const fmtDate = (t) => t ? new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "–";
 const LETTERS = ["A", "B", "C", "D"];
-const GLYPH = [
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8.66 5v10L12 22l-8.66-5V7z"/></svg>',
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h6l9 9-9 9H3l9-9z"/></svg>',
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/></svg>',
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v5H3zM3 9.5h11v5H3zM3 16h18v5H3z"/></svg>',
-];
 function words(md) { return md.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[#*_>`|-]/g, " ").split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length; }
 async function sha256hex(s) { const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join(""); }
 function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }
@@ -612,9 +688,8 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.dialog && !S.dialogLocked) closeDialog();
   if (S.view === "play" && /^[1-4]$/.test(e.key) && !e.target.closest("input,textarea")) { const b = $(`[data-act="answer"][data-i="${Number(e.key) - 1}"]`); b && b.click(); }
 });
-const MARK = '<span class="mk"><svg viewBox="0 0 24 24"><path d="M12 2l8.66 5v10L12 22l-8.66-5V7z"/></svg></span>';
 function topbar() {
-  return `<header class="topbar"><div class="wrap"><button class="wordmark" data-act="home" aria-label="AlgoArena home">${MARK}AlgoArena</button><span class="spacer"></span>
+  return `<header class="topbar"><div class="wrap"><button class="wordmark" data-act="home" aria-label="AlgoArena home">AlgoArena</button><span class="spacer"></span>
   ${S.uid ? `${S.view === "host" || S.view === "play" ? "" : `<button class="btn sm ghost" data-act="mute" aria-pressed="${AUDIO.muted}">${AUDIO.muted ? "Sound off" : "Sound on"}</button>`}
   ${S.profile && S.profile.displayName ? `<button class="chip" data-act="rename" title="Change display name">${esc(S.profile.displayName)}</button>` : ""}` : ""}</div></header>`;
 }
@@ -641,14 +716,14 @@ async function boot() {
   if (!S.profile || !S.profile.displayName) return go("name", {});
   go("home"); await loadHome(); await autoResume();
 }
-VIEWS.boot = () => `<main><div class="wrap"><p class="muted">Connecting to AlgoArena…</p></div></main>`;
+VIEWS.boot = () => `<main class="paper"><div class="wrap"><p class="muted">Connecting to AlgoArena…</p></div></main>`;
 VIEWS.gate = (a) => {
   if (a.reason === "signin" && window.claude && window.claude.emailLink) return signinView();
   const m = { noclaude: "AlgoArena couldn't reach its sign-in and storage service. Check your connection, then reload the page.",
     signin: "Sign in with your Google account to use AlgoArena. Every player and host signs in; your account keeps your answers, scores, and reports attached to you across devices.",
     viewonly: "Your access to this artifact is view-only, so you can't join games or save question sets. Ask the AlgoArena owner to give you Contributor access.",
     error: "AlgoArena couldn't load your data: " + (a.msg || "") };
-  return `<main><div class="wrap" style="max-width:640px"><h1>Sign in to play</h1><p>${esc(m[a.reason] || m.signin)}</p>${a.reason === "signin" && window.claude && window.claude.signIn ? '<button class="btn primary big" data-act="signIn">Sign in with Google</button>' : '<button class="btn primary" data-act="reload">Try again</button>'}</div></main>`;
+  return `<main class="paper"><div class="wrap" style="max-width:640px"><h1>Sign in to play</h1><p>${esc(m[a.reason] || m.signin)}</p>${a.reason === "signin" && window.claude && window.claude.signIn ? '<button class="btn primary big" data-act="signIn">Sign in with Google</button>' : '<button class="btn primary" data-act="reload">Try again</button>'}</div></main>`;
 };
 ACT.signIn = async (btn) => { btn.disabled = true; try { await window.claude.signIn(); location.reload(); } catch (e) { btn.disabled = false; toast("Sign-in didn't finish: " + ((e && (e.code || e.message)) || e)); } };
 ACT.signOut = async () => { leaveLive(); await window.claude.signOut(); location.reload(); };
@@ -678,7 +753,7 @@ function emailBox(g) {
     + (g.error ? `<p class="small" role="alert" style="color:var(--bad);margin:6px 0 0">${esc(g.error)}</p>` : "");
 }
 function signinView() {
-  const g = gateState(); const head = (h) => `<main><div class="wrap" style="max-width:520px"><h1>${h}</h1>`;
+  const g = gateState(); const head = (h) => `<main class="paper"><div class="wrap" style="max-width:520px"><h1>${h}</h1>`;
   if (g.step === "sent") return head("Check your email") + `<p>We sent a sign-in link to <b>${esc(g.email)}</b>. Open it on this phone or computer to finish signing in.</p>
   <p class="muted small">It can take a minute. If it isn't in your inbox, look in Junk Email.</p>
   <div class="row" style="margin-top:12px"><button class="btn" data-act="gateSend">Send the link again</button><button class="btn ghost" data-act="gateBack">Use a different email</button></div></div></main>`;
@@ -720,7 +795,7 @@ ACT.gateFinish = async (btn) => {
   catch (e) { btn.disabled = false; g.error = linkError(e); if (e && e.code !== "auth/invalid-email") g.step = "enter"; rerender(); }
 };
 ACT.reload = () => location.reload();
-VIEWS.name = (a) => `<main><div class="wrap" style="max-width:560px"><h1>${a.rename ? "Change your display name" : "Pick a display name"}</h1>
+VIEWS.name = (a) => `<main class="paper"><div class="wrap" style="max-width:560px"><h1>${a.rename ? "Change your display name" : "Pick a display name"}</h1>
   <p class="muted">This name appears in lobbies, on leaderboards, and on the host's dashboard. If your instructor asks for real names, use yours. It is separate from your sign-in identity.</p>
   <div class="stack"><label class="f">Display name<input id="dn" maxlength="32" autocomplete="nickname" value="${esc((S.profile && S.profile.displayName) || S.suggestName || "")}"></label>
   <div class="row"><button class="btn primary big" data-act="saveName">Save name</button>${a.rename ? '<button class="btn ghost" data-act="home">Cancel</button>' : ""}</div></div></div></main>`;
@@ -777,16 +852,15 @@ VIEWS.home = () => {
   const tab = S.args.tab || "sets";
   const active = S.resumeRoom ? `<div class="notice" style="margin-bottom:18px"><b>You have a live game in progress</b> (room ${esc(S.resumeRoom.code)}, ${esc(S.resumeRoom.setTitle || "")}). <button class="btn sm primary" data-act="resumeHost">Resume hosting</button></div>` : "";
   const playing = S.resumePlay ? `<div class="notice" style="margin-bottom:18px"><b>You're in a live game</b> (room ${esc(S.resumePlay.code)}). <button class="btn sm primary" data-act="resumePlay">Rejoin</button></div>` : "";
-  return `<main><div class="wrap">${active}${playing}
+  return `<main class="home paper"><div class="wrap">${active}${playing}
   <section class="hero">
     <div class="tile host"><h2>Host a live game</h2><p>Pick a question set, put the join code on the projector, and run the questions at your pace. Everyone answers every question; speed and correctness decide the score.</p>
       <div class="row" style="margin-top:auto"><button class="btn primary big" data-act="tab" data-tab="sets">Choose a question set</button><button class="btn ghost" data-act="newSet">Create a set</button></div></div>
     <div class="tile join"><h2>Join a game</h2><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(joinPrefill())}"></label>
-      <label class="check"><input type="checkbox" id="consent"><span>I understand the host of this game will see my answers, response times, and an AI-generated learning report for this session.</span></label>
-      <p class="small muted" style="margin:0"><a href="${STUDY_INFO_URL}" target="_blank" rel="noopener noreferrer">Study information</a> (opens in a new tab)</p>
+      <label class="check"><input type="checkbox" id="consent"><span>I understand the host of this game will see my answers, response times, and an AI-generated learning report for this session. <a href="${STUDY_INFO_URL}" target="_blank" rel="noopener noreferrer" aria-label="Click to learn more about the study (opens in a new tab)">Click to learn more.</a></span></label>
       <button class="btn primary big" data-act="join">Join game</button></div>
   </section>
-  <div class="tabs" role="tablist">${[["sets", "My question sets"], ["bank", "Built-in bank"], ["sessions", "Hosted sessions"], ["reports", "My live reports"], ["lib", "Learning resources"]].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join("")}</div>
+  <div class="tabs" role="tablist">${[["sets", "sets"], ["bank", "bank"], ["sessions", "sessions"], ["reports", "reports"], ["lib", "resources"]].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join("")}</div>
   ${({ sets: homeSets, bank: homeBank, sessions: homeSessions, reports: homeReports, lib: homeLib })[tab]()}
   ${window.claude && window.claude.signOut ? '<p class="muted small" style="margin-top:32px">Signed in with Google. <button class="btn sm ghost" data-act="signOut">Sign out</button></p>' : ""}
   </div></main>`;
@@ -796,9 +870,9 @@ function setMeta(s) { return [s.course, s.week && "Week " + s.week, s.topic].fil
 function homeSets() {
   if (!S.sets) return `<p class="muted">Loading your sets…</p>`;
   const head = `<div class="row" style="margin-bottom:14px"><button class="btn primary" data-act="newSet">New question set</button><button class="btn ghost" data-act="importNewSet">Import JSON as a new set</button><span class="muted small">Sets are private to you. Course, week, and topic are optional.</span></div>`;
-  if (!S.sets.length) return head + `<div class="empty"><h3>No question sets yet</h3><p>Create one from scratch, import JSON, or start from the built-in bank.</p><div class="row" style="justify-content:center"><button class="btn primary" data-act="newSet">New question set</button><button class="btn ghost" data-act="tab" data-tab="bank">Browse the built-in bank</button></div></div>`;
-  return head + `<div class="list">${S.sets.map((s) => `<div class="item"><div class="grow"><div class="t">${esc(s.title || "Untitled set")}</div><div class="muted small">${setMeta(s) || "No course details"}${setMeta(s) ? "; " : ""}${s.count || 0} question${s.count === 1 ? "" : "s"}, updated ${fmtDate(s.updatedAt)}</div></div>
-    <button class="btn primary sm" data-act="launch" data-id="${s._id}" ${!s.count ? "disabled title=\"Add questions first\"" : s.drafts ? "disabled title=\"Review the AI drafts first\"" : ""}>Host live</button>
+  if (!S.sets.length) return head + `<div class="empty"><h3>No question sets yet</h3><p>Create one from scratch, import JSON, or start from the built-in bank.</p><div class="row" style="justify-content:center"><button class="btn ghost" data-act="tab" data-tab="bank">Browse the built-in bank</button></div></div>`;
+  return head + `<div class="list">${S.sets.map((s) => `<div class="item"><div class="grow"><div class="t">${esc(s.title || "Untitled set")}</div><div class="muted small">${setMeta(s) || "No course details"}; ${s.count || 0} question${s.count === 1 ? "" : "s"}, updated ${fmtDate(s.updatedAt)}</div></div>
+    <button class="btn sm" data-act="launch" data-id="${s._id}" ${!s.count ? "disabled title=\"Add questions first\"" : s.drafts ? "disabled title=\"Review the AI drafts first\"" : ""}>Host live</button>
     <button class="btn sm" data-act="editSet" data-id="${s._id}">Edit</button><button class="btn sm ghost" data-act="dupSet" data-id="${s._id}">Duplicate</button><button class="btn sm danger" data-act="delSet" data-id="${s._id}">Delete</button></div>`).join("")}</div>`;
 }
 function homeSessions() {
@@ -806,12 +880,12 @@ function homeSessions() {
   if (!S.sessions.length) return `<div class="empty"><h3>No hosted sessions yet</h3><p>Sessions you host appear here with their dashboards, research exports, and AI learning reports.</p></div>`;
   return `<div class="row" style="margin-bottom:14px"><button class="btn ghost" data-act="exportAll" data-fmt="json">Export all sessions (JSON)</button><button class="btn ghost" data-act="exportAll" data-fmt="csv">Export all sessions (CSV)</button><span class="muted small">Exports use pseudonymous participant IDs by default.</span></div>
   <div class="list">${S.sessions.map((s) => `<div class="item"><div class="grow"><div class="t">${esc(s.setTitle || "Session")}</div><div class="muted small">Room ${esc(s.code)}, ${fmtDate(s.createdAt)}, ${s.participantCount || 0} participants, ${s.endAt ? "finished" : "in progress"}${s.rehearsal ? ", rehearsal" : ""}</div></div>
-  <button class="btn sm primary" data-act="openSession" data-id="${s._id}">Open dashboard</button></div>`).join("")}</div>`;
+  <button class="btn sm" data-act="openSession" data-id="${s._id}">Open dashboard</button></div>`).join("")}</div>`;
 }
 function homeReports() {
   if (!S.joined) return `<p class="muted">Loading…</p>`;
   if (!S.joined.length) return `<div class="empty"><h3>No live reports yet</h3><p>After you finish a live game, your answer review and AI learning report appear here.</p></div>`;
-  return `<div class="list">${S.joined.map((j) => `<div class="item"><div class="grow"><div class="t">${esc(j.title || "Live game")}</div><div class="muted small">Room ${esc(j.code)}, hosted by ${esc(j.hostName || "host")}, ${fmtDate(j.at)}</div></div><button class="btn sm ghost" data-act="myReview" data-sid="${esc(j.sid)}">Review answers</button><button class="btn sm primary" data-act="myReport" data-host="${esc(j.host)}" data-sid="${esc(j.sid)}">View report</button></div>`).join("")}</div>`;
+  return `<div class="list">${S.joined.map((j) => `<div class="item"><div class="grow"><div class="t">${esc(j.title || "Live game")}</div><div class="muted small">Room ${esc(j.code)}, hosted by ${esc(j.hostName || "host")}, ${fmtDate(j.at)}</div></div><button class="btn sm ghost" data-act="myReview" data-sid="${esc(j.sid)}">Review answers</button><button class="btn sm" data-act="myReport" data-host="${esc(j.host)}" data-sid="${esc(j.sid)}">View report</button></div>`).join("")}</div>`;
 }
 function libItems() { return ((S.lib && S.lib.items) || []).filter((r) => r && r.id && /^https:\/\//.test(r.url || "")); }
 function homeLib() {
@@ -916,9 +990,9 @@ VIEWS.set = () => {
   <div class="panel" style="margin-bottom:20px"><h3>Set details</h3><p class="muted small">Everything except the name is optional. Use whatever structure fits: course and week, a topic, or just a name like "Midterm review".</p>
     <div class="fgrid"><label class="f">Set name<input id="m_title" value="${esc(m.title)}"></label><label class="f">Course code<input id="m_course" value="${esc(m.course)}" placeholder="CS5800"></label><label class="f">Week<input id="m_week" value="${esc(m.week)}"></label><label class="f">Topic<input id="m_topic" value="${esc(m.topic)}"></label></div>
     <label class="f" style="margin-top:12px">Description<textarea id="m_desc">${esc(m.description)}</textarea></label>
-    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="saveMeta">Save details</button></div></div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="saveMeta">Save details</button></div></div>
   ${draftsPanel(E)}
-  <div class="row" style="margin-bottom:12px"><h2 style="margin:0">Questions (${E.qs.length})</h2><span class="spacer"></span><button class="btn primary" data-act="addQ">Add question</button>${S.canDraft ? '<button class="btn" data-act="draftOpen">Draft with AI</button>' : ""}<button class="btn" data-act="importQ">Import JSON</button><button class="btn ghost" data-act="tabBank">Add from built-in bank</button></div>
+  <div class="row" style="margin-bottom:12px"><h2 style="margin:0">Questions (${E.qs.length})</h2><span class="spacer"></span><button class="btn" data-act="addQ">Add question</button>${S.canDraft ? '<button class="btn" data-act="draftOpen">Draft with AI</button>' : ""}<button class="btn" data-act="importQ">Import JSON</button><button class="btn ghost" data-act="tabBank">Add from built-in bank</button></div>
   ${E.qs.length ? `<div class="list">${E.qs.map((q, i) => qCard(q, i, E.qs.length)).join("")}</div>` : `<div class="empty"><h3>This set has no questions yet</h3><p>Each question is single choice with four options and one correct answer.</p><button class="btn primary" data-act="addQ">Add the first question</button></div>`}
   </div></main>`;
 };
@@ -957,7 +1031,7 @@ function qEditor() {
   <div class="row">${q.img ? `<img src="${blobUrl(q.img)}" alt="Prompt image" style="max-height:160px;border-radius:10px"><button class="btn sm danger" data-act="qImgDel">Remove image</button>` : ""}
    ${canUp ? `<label class="btn sm">${q.img ? "Replace image" : "Upload prompt image"}<input type="file" accept="image/*" id="q_img" class="hide" data-up="qimg"></label><span class="muted small">The image itself is shown as the question.</span>` : `<span class="muted small">Image upload isn't available in this view.</span>`}</div>
   <div><b>Answer options</b><p class="muted small" style="margin:2px 0 8px">Exactly four options; pick the one correct answer. Feedback explains why an option is right or wrong and is shown after the reveal.</p>
-  <div class="stack">${[0, 1, 2, 3].map((k) => `<div class="opted"><div class="sw c${k}">${GLYPH[k]}</div><div class="stack" style="gap:6px">
+  <div class="stack">${[0, 1, 2, 3].map((k) => `<div class="opted"><div class="sw c${k}">${LETTERS[k]}</div><div class="stack" style="gap:6px">
     <div class="row"><input id="q_o${k}" value="${esc(q.options[k] || "")}" placeholder="Option ${LETTERS[k]}" style="flex:1"><label class="row small" style="gap:6px"><input type="radio" name="q_c" value="${k}" ${q.correct === k ? "checked" : ""}> Correct</label></div>
     <input id="q_f${k}" value="${esc(q.optFeedback[k] || "")}" placeholder="Feedback for option ${LETTERS[k]} (optional)"></div></div>`).join("")}</div></div>
   <label class="f">Correct-answer explanation<textarea id="q_expl">${esc(q.explanation)}</textarea></label>
@@ -1069,7 +1143,7 @@ function homeBank() {
   if (!S.bank) return `<p class="muted">Loading the built-in bank…</p>`;
   const loader = S.isAdmin ? `<div class="panel" style="margin-bottom:16px"><h3>${S.bank.length ? "Replace or reload the built-in bank" : "Load the built-in bank"}</h3>
     <p class="muted small">Choose the original AlgoArena <code>index.html</code> (its <code>QUESTION_BANK</code> is read exactly as written) or a JSON array. ${S.bank.length ? "Loading again replaces the current " + S.bank.length + " questions." : ""}</p>
-    <label class="btn primary">Choose file<input type="file" accept=".html,.htm,.json,text/html,application/json" class="hide" data-up="bank"></label> <button class="btn" data-act="bankNewQ">New question</button>${S.bank.length ? ' <button class="btn ghost" data-act="bankDl">Download bank as JSON</button>' : ""}
+    <label class="btn">Choose file<input type="file" accept=".html,.htm,.json,text/html,application/json" class="hide" data-up="bank"></label> <button class="btn" data-act="bankNewQ">New question</button>${S.bank.length ? ' <button class="btn ghost" data-act="bankDl">Download bank as JSON</button>' : ""}
     ${S.bankPreview ? `<div class="notice" style="margin-top:12px">${S.bankPreview.fatal ? esc(S.bankPreview.fatal) : `Found ${S.bankPreview.ok.length} valid questions${S.bankPreview.bad.length ? `, ${S.bankPreview.bad.length} invalid (skipped)` : ""}.`}
       ${S.bankPreview.ok.length ? `<div class="row" style="margin-top:8px"><button class="btn primary" data-act="bankWrite">Save ${S.bankPreview.ok.length} questions as the built-in bank</button><button class="btn ghost" data-act="bankCancel">Cancel</button></div>` : ""}</div>` : ""}</div>` : "";
   if (!S.bank.length) return loader + `<div class="empty"><h3>The built-in bank hasn't been loaded yet</h3><p>${S.isAdmin ? "Load it above from the original AlgoArena file." : "Ask the AlgoArena owner to load it. Meanwhile you can create your own sets."}</p></div>`;
@@ -1086,7 +1160,7 @@ function homeBank() {
   <div class="row" style="margin-bottom:12px;position:sticky;top:calc(62px + env(safe-area-inset-top,0px));background:var(--bg);padding:8px 0;z-index:5"><b>${list.length} match${list.length === 1 ? "" : "es"}, ${sel.size} selected</b>
     <button class="btn sm" data-act="bankAll">Select all matches</button><button class="btn sm ghost" data-act="bankNone">Clear selection</button><span class="spacer"></span>
     ${target ? `<button class="btn sm primary" data-act="bankAddTo" ${sel.size ? "" : "disabled"}>Add ${sel.size} to "${esc(target.title)}"</button>` : ""}
-    <button class="btn sm ${target ? "" : "primary"}" data-act="bankToSet" ${sel.size ? "" : "disabled"}>Make a new set</button><button class="btn sm primary" data-act="bankHost" ${sel.size ? "" : "disabled"}>Host selected now</button></div>
+    <button class="btn sm ${target ? "" : "primary"}" data-act="bankToSet" ${sel.size ? "" : "disabled"}>Make a new set</button><button class="btn sm" data-act="bankHost" ${sel.size ? "" : "disabled"}>Host selected now</button></div>
   <div class="list">${shown.map((q) => `<label class="qcard" style="display:block;cursor:pointer"><div class="row"><input type="checkbox" data-bsel="${q.id}" ${sel.has(q.id) ? "checked" : ""}><span class="muted small">${[q.chapter ? "Ch. " + q.chapter : "", q.topic, q.subtype, q.difficulty].filter(Boolean).map(esc).join(", ")}</span>${S.isAdmin ? `<span class="spacer"></span><button class="btn sm" data-act="bankEditQ" data-id="${esc(q.id)}">Edit</button><button class="btn sm danger" data-act="bankDelQ" data-id="${esc(q.id)}">Delete</button>` : ""}</div>
     <div style="margin-top:6px;white-space:pre-wrap">${esc(q.prompt)}${q.img ? ' <span class="chip">Image prompt</span>' : ""}</div><div class="opts">${q.options.map((o, k) => `<div class="opt">${LETTERS[k]}. ${esc(o)}</div>`).join("")}</div></label>`).join("")}</div>
   ${list.length > shown.length ? `<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="bankMore">Show more (${list.length - shown.length} left)</button></div>` : ""}`;
@@ -1207,13 +1281,20 @@ function answerCards(opts, o = {}) {
   return `<div class="answers${o.locked ? " locked" : ""}">${opts.map((t, k) => {
     const cls = ["ans", "c" + k]; if (o.correct != null) cls.push(k === o.correct ? "correct" : "dim"); else if (o.mine != null && o.mine !== k && !o.interactive) cls.push("dim");
     if (o.mine === k) cls.push("mine");
-    return `<button class="${cls.join(" ")}" ${o.interactive ? `data-act="answer" data-i="${k}"` : "disabled"} aria-label="Option ${LETTERS[k]}: ${esc(t)}"><span class="g">${GLYPH[k]}</span><span class="txt">${esc(t)}</span>${o.counts ? `<span class="count">${o.counts[k] || 0}</span>` : ""}${o.mine === k && o.correct == null ? '<span class="badge">Your answer</span>' : ""}</button>`;
+    return `<button class="${cls.join(" ")}" ${o.interactive ? `data-act="answer" data-i="${k}"` : "disabled"} aria-label="Option ${LETTERS[k]}: ${esc(t)}"><span class="g" aria-hidden="true">${LETTERS[k]}</span><span class="txt">${esc(t)}</span>${o.mine === k && o.correct == null ? '<span class="badge">Your answer</span>' : ""}</button>`;
   }).join("")}</div>`;
 }
-function distBars(dist, correct) {
-  const max = Math.max(1, ...dist);
-  return `<div class="distbars" role="img" aria-label="Answer distribution: ${dist.map((d, k) => LETTERS[k] + " " + d).join(", ")}">${dist.map((d, k) => `<div class="b c${k} ${correct === k ? "right" : ""}" style="height:${Math.max(4, (d / max) * 100)}%"><span>${d}</span></div>`).join("")}</div>
-  <div class="answers" style="grid-template-columns:repeat(4,1fr);margin-top:6px">${[0, 1, 2, 3].map((k) => `<div class="sw c${k}" style="margin:0 auto">${GLYPH[k]}</div>`).join("")}</div>`;
+/**
+ * Answer counts as bars lettered A to D, with each option's text below them.
+ * @param {!Array<number>} dist Answers per option.
+ * @param {?number} correct Index of the correct option, or null before the reveal.
+ * @param {!Array<string>} opts Option texts.
+ * @return {string} HTML for the bars and the option texts.
+ */
+function distBars(dist, correct, opts) {
+  const max = Math.max(1, ...dist); const shown = correct != null;
+  return `<div class="distbars${shown ? " revealed" : ""}" role="img" aria-label="Answer distribution: ${dist.map((d, k) => LETTERS[k] + " " + d).join(", ")}${shown ? `; correct is ${LETTERS[correct]}` : ""}">${dist.map((d, k) => `<div class="bc"><span class="n">${d}</span><div class="b c${k}${correct === k ? " right" : ""}" style="--h:${(d / max).toFixed(3)}">${LETTERS[k]}</div></div>`).join("")}</div>
+  <div class="distopts">${opts.map((t, k) => `<span><b>${LETTERS[k]}</b> ${esc(t)}</span>`).join("")}</div>`;
 }
 function refsHtml(refs, q, phase = "live", sid = "") {
   if (!refs || !refs.length) return "";
@@ -1292,7 +1373,7 @@ function draftExplanations(d) {
 function draftCard(d, i) {
   const q = d.question; const flags = (d.flags || []).map((f) => FLAG_NOTE[f]).filter(Boolean).join(" ");
   return `<div class="qcard" data-draft="${esc(d._id)}"><div class="row"><b>Draft ${i + 1}</b><span class="muted small">${[q.topic, q.subtype, q.difficulty].filter(Boolean).map(esc).join(", ")}</span><span class="spacer"></span>
-  <button class="btn sm primary" data-act="draftAccept" data-id="${esc(d._id)}">Accept</button><button class="btn sm" data-act="draftEdit" data-id="${esc(d._id)}">Edit</button><button class="btn sm danger" data-act="draftDiscard" data-id="${esc(d._id)}">Discard</button></div>
+  <button class="btn sm" data-act="draftAccept" data-id="${esc(d._id)}">Accept</button><button class="btn sm" data-act="draftEdit" data-id="${esc(d._id)}">Edit</button><button class="btn sm danger" data-act="draftDiscard" data-id="${esc(d._id)}">Discard</button></div>
   <div class="small" style="margin-top:6px">${draftStatus(d)}${flags ? ` <span class="muted">${esc(flags)}</span>` : ""}</div>
   <div style="margin-top:6px;white-space:pre-wrap">${esc(q.prompt)}</div>
   <div class="opts">${q.options.map((o, k) => `<div class="opt ${k === q.correct ? "right" : ""}">${LETTERS[k]}. ${esc(o)}</div>`).join("")}</div>
@@ -1670,32 +1751,37 @@ VIEWS.host = () => {
   let body = "";
   if (st === "lobby") {
     const url = joinUrl(r.code);
-    body = bar("") + `<div class="joinboard" style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px"><div class="qr" id="qr" aria-label="QR code to join">${qrSvg(url)}</div>
-      <p class="join-line" style="font-size:1.6rem;margin:4px 0 0">Scan the code, sign in and enter <b style="letter-spacing:.08em" aria-label="room code ${esc(r.code.split("").join(" "))}">${esc(r.code)}</b></p>
-      <div class="row" style="justify-content:center"><button class="btn primary big ${n ? "pulse" : ""}" data-act="hStart" ${n ? "" : "disabled"}>Start game</button><span class="muted">${n ? `${n} ready` : "Waiting for players"} <span class="waiting-dots"><span></span><span></span><span></span></span></span></div></div>
-      <div class="players" style="justify-content:center">${[...H.players.entries()].sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0)).map(([u, p]) => `<span class="player" data-flip="p-${esc(u)}">${esc(p.name || "Player")}</span>`).join("")}</div>`;
+    body = bar("") + `<p class="lob-code" aria-hidden="true"><span>join</span> ${esc(r.code)}</p>
+      <div class="lobby"><div class="joinboard"><div class="qr" id="qr" aria-label="QR code to join">${qrSvg(url)}</div>
+      <p class="join-line">Scan the code, sign in and enter <b aria-label="room code ${esc(r.code.split("").join(" "))}">${esc(r.code)}</b></p></div>
+      <div><h2 class="lbl">players · ${n}</h2><div class="players">${[...H.players.entries()].sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0)).map(([u, p]) => `<span class="player" data-flip="p-${esc(u)}">${esc(p.name || "Player")}</span>`).join("")}</div></div></div>
+      <div class="stage-foot"><button class="btn primary big ${n ? "pulse" : ""}" data-act="hStart" ${n ? "" : "disabled"}>Start game</button><span class="muted">${n ? `${n} ready` : "Waiting for players"} <span class="waiting-dots"><span></span><span></span><span></span></span></span></div>`;
   } else if (st === "question" || st === "closed") {
     const q = r.q; const ans = answeredUids(r.qIndex).length; const reading = st === "question" && now() < openOf(r);
-    body = bar(`<span class="chip">Question ${r.qIndex + 1} of ${r.total}</span><span class="chip">${ans} of ${n} answered</span>`) +
-      `<div class="qhead"><div class="qprompt ${q.prompt.length > 220 ? "small-p" : ""}">${esc(q.prompt)}${q.img ? `<img src="${blobUrl(q.img)}" alt="Question image">` : ""}</div>${st === "question" ? (reading ? ringHtml(q.R || 0, "reading") : ringHtml(q.T)) : ""}</div>` +
-      (reading ? answerCards(q.options, { locked: true }) + `<p class="readnote muted">Reading time. Answers open when the countdown ends.</p><div class="row" style="margin-top:18px"><button class="btn" data-act="hOpenNow">Open answers now</button></div>`
-        : st === "question" ? answerCards(q.options, {}) + `<div class="row" style="margin-top:18px"><button class="btn" data-act="hClose">Stop answers now</button><button class="btn primary" data-act="hReveal">Reveal answer</button></div>`
-        : `<div class="row" style="margin:20px 0 4px"><h2 style="margin:0">${r.closed.reason === "all_answered" ? "Everyone has answered" : "Time's up"}</h2><span class="spacer"></span><button class="btn primary big pulse" data-act="hReveal">Reveal answer</button></div>${distBars(r.closed.dist, null)}`);
+    const lead = st === "closed" ? `<h2 class="hq-status">${r.closed.reason === "all_answered" ? "Everyone has answered" : "Time's up"}</h2>` : reading ? ringHtml(q.R || 0, "reading") : ringHtml(q.T);
+    body = bar(`<span class="chip">Question ${r.qIndex + 1} of ${r.total}</span>`) +
+      `<div class="hq"><div>${lead}${q.topic ? `<p class="hq-topic">${esc(q.topic)}</p>` : ""}<div class="qprompt ${q.prompt.length > 220 ? "small-p" : ""}">${esc(q.prompt)}${q.img ? `<img src="${blobUrl(q.img)}" alt="Question image">` : ""}</div>${reading ? '<p class="readnote muted">Reading time. Answers open when the countdown ends.</p>' : ""}</div>
+      <div>${st === "closed" ? distBars(r.closed.dist, null, q.options) : answerCards(q.options, { locked: reading })}</div></div>
+      <div class="stage-foot"><span class="hq-count">${ans} of ${n}</span><span class="muted">answered</span><span class="spacer"></span>${reading ? '<button class="btn big" data-act="hOpenNow">Open answers now</button>'
+        : st === "question" ? '<button class="btn big" data-act="hClose">Stop answers now</button><button class="btn primary big" data-act="hReveal">Reveal answer</button>' : '<button class="btn primary big pulse" data-act="hReveal">Reveal answer</button>'}</div>`;
   } else if (st === "reveal") {
     const q = r.q, rv = r.reveal; const rows = rankList(r.board, hostName); const last = r.qIndex + 1 >= r.total;
-    body = bar(`<span class="chip">Question ${r.qIndex + 1} of ${r.total}</span><span class="chip">${rv.stats.correct} of ${n} correct</span><span class="chip">Median ${fmtS(rv.stats.medianMs)}</span><button class="btn primary" data-act="hNext">${last ? "Show final results" : "Next question"}</button>`) +
-      `<div class="qprompt small-p">${esc(q.prompt)}${q.img ? `<img src="${blobUrl(q.img)}" alt="Question image">` : ""}</div>${answerCards(q.options, { correct: rv.correct, counts: rv.dist })}
-      <div class="dash"><div class="panel">${distBars(rv.dist, rv.correct)}${rv.explanation ? `<h3 style="margin-top:16px">Why ${LETTERS[rv.correct]} is correct</h3><p style="white-space:pre-wrap">${esc(rv.explanation)}</p>` : ""}
-      ${rv.optFeedback && rv.optFeedback.some(Boolean) ? `<h3>About each option</h3><ul>${rv.optFeedback.map((f, k) => f ? `<li><b>${LETTERS[k]}</b>: ${esc(f)}</li>` : "").join("")}</ul>` : ""}${refsHtml(rv.refs, r.qIndex)}</div>
-      <div class="panel"><h3>Leaderboard</h3>${boardHtml(rows, null, 5, "hb" + r.qIndex + ":")}<div class="row" style="margin-top:16px"><button class="btn primary big" data-act="hNext">${last ? "Show final results" : "Next question"}</button></div></div></div>`;
+    const right = String(q.options[rv.correct] ?? ""); const size = right.length > 60 ? " xs" : right.length > 28 ? " s" : right.length > 14 ? " m" : "";
+    body = bar(`<span class="chip">Question ${r.qIndex + 1} of ${r.total}</span>`) +
+      `<div class="rv-q">${esc(q.prompt)}${q.img ? `<img src="${blobUrl(q.img)}" alt="Question image">` : ""}</div>
+      <h1 class="rv-head${size}"><span class="w">answer</span> <span class="c${rv.correct}">${LETTERS[rv.correct]}: ${esc(right)}</span></h1>
+      <div class="rv-grid"><div>${distBars(rv.dist, rv.correct, q.options)}</div>
+      <div>${rv.explanation ? `<h2 class="lbl">why ${LETTERS[rv.correct]} is correct</h2><p class="why">${esc(rv.explanation)}</p>` : ""}
+      ${rv.optFeedback && rv.optFeedback.some(Boolean) ? `<h2 class="lbl">about each option</h2><ul class="rv-opts">${rv.optFeedback.map((f, k) => f ? `<li><b>${LETTERS[k]}</b>: ${esc(f)}</li>` : "").join("")}</ul>` : ""}${refsHtml(rv.refs, r.qIndex)}
+      <h2 class="lbl">leaderboard</h2>${boardHtml(rows, null, 5, "hb" + r.qIndex + ":")}</div></div>
+      <div class="stage-foot"><span class="muted">${rv.stats.correct} of ${n} correct · median ${fmtS(rv.stats.medianMs)}</span><span class="spacer"></span><button class="btn primary big" data-act="hNext">${last ? "Show final results" : "Next question"}</button></div>`;
   } else if (st === "ended") {
     const rows = rankList(r.board, hostName); const top = [rows[1], rows[0], rows[2]];
-    body = bar("") + `<h1 style="text-align:center">Final results</h1><div class="podium">${top.map((x, k) => x ? `<div class="p p${[2, 1, 3][k]}"><div class="rk" style="font-family:var(--display);font-size:2rem;font-weight:800">${x.rank}</div><div class="nm">${esc(x.name)}</div><div class="s">${x.s.toLocaleString()}</div></div>` : "<div></div>").join("")}</div>
-      <div class="panel" style="max-width:760px;margin:0 auto">${boardHtml(rows, null, 50)}</div>
-      <div class="row" style="justify-content:center;margin-top:20px"><button class="btn primary big" data-act="openSession" data-id="${H.sid}">Open session dashboard</button><button class="btn ghost" data-act="home">Back to Home</button></div>
-      <p class="muted" style="text-align:center;margin-top:12px">AI learning reports are being generated for each player. You can follow progress on the session dashboard.</p>`;
+    body = bar("") + `<h1 class="fr-head">Final results</h1><div class="fr-grid"><div class="podium">${top.map((x, k) => x ? `<div class="p p${[2, 1, 3][k]}"><div class="rk">${x.rank}</div><div><div class="nm">${esc(x.name)}</div><div class="s">${x.s.toLocaleString()} points</div></div></div>` : "<div></div>").join("")}</div>
+      <div>${rows.length > 3 ? `<h2 class="lbl">everyone else</h2>${boardHtml(rows.slice(3), null, 47)}` : ""}</div></div>
+      <div class="stage-foot"><span class="muted">AI learning reports are being generated for each player. You can follow progress on the session dashboard.</span><span class="spacer"></span><button class="btn ghost big" data-act="home">Back to Home</button><button class="btn primary big" data-act="openSession" data-id="${H.sid}">Open session dashboard</button></div>`;
   }
-  return `<div class="stage"><div class="stage-inner">${body}${H.showDash && st !== "lobby" && st !== "ended" ? hostDash() : ""}</div></div>`;
+  return `<div class="stage stage-host"><div class="stage-inner">${body}${H.showDash && st !== "lobby" && st !== "ended" ? hostDash() : ""}</div></div>`;
 };
 AFTER.host = () => { const H = S.host; if (!H) return; hostTick(); runCountUps(); };
 function joinUrl(code) { return ARTIFACT_URL ? ARTIFACT_URL + "?join=" + code : ""; }
@@ -1797,7 +1883,7 @@ function mergedReview() { const p = S.play; const m = new Map(((p && p.review) |
 function reviewHtml(items, sid, emptyMsg) {
   if (!items || !items.length) return `<p class="muted">${esc(emptyMsg || "No questions were revealed in this game, so there is nothing to review.")}</p>`;
   return `<div class="review">${items.map((x) => {
-    const status = x.ok ? "Correct" : x.early ? "Didn't count" : x.mine == null ? "No answer" : x.to ? "Too late" : "Not quite";
+    const status = x.ok ? "Correct" : x.early ? "Didn't count" : x.mine == null ? "No answer" : x.to ? "Too late" : "Incorrect";
     return `<details><summary><span class="chip ${x.ok ? "ok" : "bad"}">${status}</span>Question ${x.i + 1}${x.topic ? ", " + esc(x.topic) : ""}</summary>
       <div style="margin-top:10px;white-space:pre-wrap">${esc(x.prompt)}</div>${x.img ? `<img src="${blobUrl(x.img)}" alt="Question image" style="max-width:100%;border-radius:8px;margin-top:8px">` : ""}
       <ul class="opts">${(x.options || []).map((o, k) => `<li class="${k === x.correct ? "right" : ""} ${k === x.mine ? "picked" : ""}"><b>${LETTERS[k]}</b> ${esc(o)}${k === x.correct ? " (correct)" : ""}${k === x.mine ? " (your answer)" : ""}</li>`).join("")}</ul>
@@ -1870,8 +1956,9 @@ ACT.answer = async (el) => {
 function myRank(r) { const m = S.play && S.play.mine; return m && m.sid === r.sid && m.b ? { me: { ...m.b, rank: m.rank }, n: m.n } : { me: null, n: 0 }; }
 VIEWS.play = () => {
   const p = S.play; if (!p) return "";
-  const r = p.room; const st = r.status; let body = "";
-  const top = `<div class="stagebar"><span class="chip">Room ${esc(r.code)}</span><span class="chip">${esc(S.profile.displayName)}</span>${r.qIndex >= 0 && st !== "ended" ? `<span class="chip">Question ${r.qIndex + 1} of ${r.total}</span>` : ""}<span class="spacer"></span><button class="btn ghost sm" data-act="mute" aria-pressed="${AUDIO.muted}">${AUDIO.muted ? "Sound off" : "Sound on"}</button></div>`;
+  const r = p.room; const st = r.status; let body = ""; let tone = "";
+  const segs = r.qIndex >= 0 && st !== "ended" ? `<div class="segs" aria-hidden="true">${Array.from({ length: r.total }, (_, k) => `<i${k < r.qIndex ? ' class="done"' : k === r.qIndex ? ' class="now"' : ""}></i>`).join("")}</div>` : "";
+  const top = segs + `<div class="stagebar"><span class="chip">Room ${esc(r.code)}</span><span class="chip">${esc(S.profile.displayName)}</span>${r.qIndex >= 0 && st !== "ended" ? `<span class="chip">Question ${r.qIndex + 1} of ${r.total}</span>` : ""}<span class="spacer"></span><button class="btn ghost sm" data-act="mute" aria-pressed="${AUDIO.muted}">${AUDIO.muted ? "Sound off" : "Sound on"}</button></div>`;
   if (st === "lobby") body = `<div class="lockbox"><h1>You're in</h1><p style="font-size:1.3rem">Look for <b>${esc(S.profile.displayName)}</b> on the big screen.</p><p class="waiting-dots"><span></span><span></span><span></span></p><p class="muted">Waiting for the host to start.</p>
     <div class="notice small" style="max-width:560px;margin:20px auto;text-align:left">The host of this game will see your answers, response times, and an AI-generated learning report for this session.</div></div>`;
   else if (st === "question" || st === "closed") {
@@ -1879,18 +1966,19 @@ VIEWS.play = () => {
     const timedOut = p.timedOut === r.qIndex || st === "closed";
     const open = st === "question" && hostNowEst() - deadlineOf(r) <= 250;
     if ((mine || pending) && open) body = `<div class="qhead"><div class="qprompt ${q.prompt.length > 180 ? "small-p" : ""}">${esc(q.prompt)}${q.img ? `<img src="${blobUrl(q.img)}" alt="Question image">` : ""}</div>${ringHtml(q.T)}</div>${answerCards(q.options, { interactive: true, mine: choice })}<p class="muted small" style="margin-top:10px">${pending ? "Sending…" : "Answer saved."} Tap another option to change it until time runs out; your last choice counts.</p>`;
-    else if (mine || pending) body = `<div class="lockbox"><div class="sw c${choice ?? 0}" style="width:90px;height:90px;margin:0 auto;border-radius:20px">${choice != null ? GLYPH[choice].replace("<svg", '<svg style="width:52px;height:52px"') : ""}</div><h1 style="margin-top:18px">Your answer is in</h1><p class="muted">Your last choice counts. Wait for the reveal.</p><p class="waiting-dots"><span></span><span></span><span></span></p></div>`;
-    else if (timedOut) body = `<div class="lockbox"><h1>Time's up</h1><p class="muted">No answer this round. Get ready for the next one.</p></div>`;
+    else if (mine || pending) body = `<div class="lockbox"><div class="sw big c${choice ?? 0}">${choice != null ? LETTERS[choice] : ""}</div><h1>Your answer is in</h1><p class="muted">Your last choice counts. Wait for the reveal.</p><p class="waiting-dots"><span></span><span></span><span></span></p></div>`;
+    else if (timedOut) { tone = " is-miss"; body = `<div class="lockbox"><h1>Time's up</h1><p class="muted">No answer this round. Get ready for the next one.</p></div>`; }
     else if (now() < pOpenLocal(r)) body = `<div class="qhead"><div class="qprompt ${q.prompt.length > 180 ? "small-p" : ""}">${esc(q.prompt)}${q.img ? `<img src="${blobUrl(q.img)}" alt="Question image">` : ""}</div>${ringHtml(q.R || 0, "reading")}</div>${answerCards(q.options, { locked: true })}<p class="readnote">Read the question and the options. Answers open when the countdown ends.</p>`;
     else body = `<div class="qhead"><div class="qprompt ${q.prompt.length > 180 ? "small-p" : ""}">${esc(q.prompt)}${q.img ? `<img src="${blobUrl(q.img)}" alt="Question image">` : ""}</div>${ringHtml(q.T)}</div>${answerCards(q.options, { interactive: true })}<p class="muted small" style="margin-top:10px">Tap to answer; you can change it until time runs out. Keys 1 to 4 also work.</p>`;
   } else if (st === "reveal") {
     const rv = r.reveal; const b = (r.board || {})[S.uid]; const last = b && b.last; const { me, n } = myRank(r); const q = r.q;
     const mine = last ? last.ans : null;
+    tone = last && last.ans != null && !last.early && !last.to && last.ok ? " is-correct" : " is-miss";
     const head = !last || last.ans == null ? `<div class="feedback-big">No answer</div><p class="muted">The correct answer was ${LETTERS[rv.correct]}.</p>`
       : last.early ? `<div class="feedback-big">Didn't count</div><p class="muted">Your answer was sent before answers opened, so it wasn't scored. The correct answer was ${LETTERS[rv.correct]}.</p>`
       : last.to ? `<div class="feedback-big">Too late</div><p class="muted">Your answer arrived after time ran out. The correct answer was ${LETTERS[rv.correct]}.</p>`
       : last.ok ? `<div class="feedback-big">Correct</div><div class="pts">+${cnt("pp" + r.qIndex, 0, last.pts)}</div>${b.st >= 2 ? `<p><span class="streak">${b.st} correct in a row!</span></p>` : ""}`
-      : `<div class="feedback-big">Not quite</div><p class="muted">You picked ${LETTERS[last.ans]}. The correct answer was ${LETTERS[rv.correct]}.</p>`;
+      : `<div class="feedback-big">Incorrect</div><p class="muted">You picked ${LETTERS[last.ans]}. The correct answer was ${LETTERS[rv.correct]}.</p>`;
     body = `<div class="resultcard">${head}${me ? `<p style="font-size:1.25rem">You're in <b>${ordinal(me.rank)}</b> of ${n} with <b>${cnt("pt" + r.qIndex, me.prev ?? me.s, me.s)}</b> points.</p>` : ""}</div>
       ${answerCards(q.options, { correct: rv.correct, mine })}
       <div class="panel" style="margin-top:18px">${rv.explanation ? `<h3>Why ${LETTERS[rv.correct]} is correct</h3><p style="white-space:pre-wrap">${esc(rv.explanation)}</p>` : ""}
@@ -1902,7 +1990,7 @@ VIEWS.play = () => {
       <div class="panel" style="max-width:760px;margin:20px auto"><h3>Review your answers</h3><p class="muted small">Every question from this game with its explanation and references, including the ones you got right.</p>${p.review ? reviewHtml(mergedReview(), p.sid) : '<p class="muted">Loading your answers…</p>'}</div>
       <div class="panel" style="max-width:760px;margin:20px auto">${reportPanel()}</div><div class="row" style="justify-content:center"><button class="btn ghost" data-act="home">Back to Home</button></div>`;
   }
-  return `<div class="stage"><div class="stage-inner">${top}${body}</div></div>`;
+  return `<div class="stage stage-play${tone}"><div class="stage-inner">${top}${body}</div></div>`;
 };
 AFTER.play = () => { const p = S.play; if (!p) return; playTick(); runCountUps(); };
 
@@ -1958,9 +2046,9 @@ function rtChart(perQ) {
   const pts = perQ.map((p, k) => [pad + bw * k + bw / 2, p.med == null ? null : H - pad - ((H - pad * 2) * p.med) / maxT]);
   const line = pts.filter((x) => x[1] != null).map((x, k) => (k ? "L" : "M") + x[0].toFixed(1) + " " + x[1].toFixed(1)).join(" ");
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Accuracy bars and median response time line per question">
-   ${perQ.map((p, k) => `<rect x="${(pad + bw * k + bw * 0.18).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" y="${(H - pad - (H - pad * 2) * (p.acc || 0)).toFixed(1)}" height="${((H - pad * 2) * (p.acc || 0)).toFixed(1)}" fill="var(--a2)" opacity=".55"><title>Q${p.i + 1}: ${pct(p.correct, p.n)} correct</title></rect>
+   ${perQ.map((p, k) => `<rect x="${(pad + bw * k + bw * 0.18).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" y="${(H - pad - (H - pad * 2) * (p.acc || 0)).toFixed(1)}" height="${((H - pad * 2) * (p.acc || 0)).toFixed(1)}" fill="var(--soft)"><title>Q${p.i + 1}: ${pct(p.correct, p.n)} correct</title></rect>
    <text x="${(pad + bw * k + bw / 2).toFixed(1)}" y="${H - 12}" font-size="11" text-anchor="middle" fill="var(--muted)">${p.i + 1}</text>`).join("")}
-   <path d="${line}" fill="none" stroke="var(--brand)" stroke-width="2.5"/>${pts.filter((x) => x[1] != null).map((x) => `<circle cx="${x[0].toFixed(1)}" cy="${x[1].toFixed(1)}" r="3.5" fill="var(--brand)"/>`).join("")}
+   <path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>${pts.filter((x) => x[1] != null).map((x) => `<circle cx="${x[0].toFixed(1)}" cy="${x[1].toFixed(1)}" r="3.5" fill="var(--ink)"/>`).join("")}
    <line x1="${pad}" x2="${W - pad}" y1="${H - pad}" y2="${H - pad}" stroke="var(--line)"/><text x="${pad}" y="14" font-size="11" fill="var(--muted)">Bars: accuracy (0 to 100%). Line: median response time (0 to ${maxT / 1000} s).</text></svg>`;
 }
 VIEWS.session = () => {
@@ -1980,7 +2068,7 @@ VIEWS.session = () => {
   <h2>Accuracy and response time by question</h2><div class="panel" style="margin-bottom:18px">${rtChart(perQ)}</div>
   <div class="table-wrap" style="margin-bottom:22px"><table><thead><tr><th>#</th><th>Question</th><th>Topic</th><th>Correct</th><th class="num">Answered</th><th class="num">Accuracy</th><th>Distribution (A, B, C, D)</th><th class="num">Median</th><th class="num">Mean</th></tr></thead><tbody>
   ${perQ.map((p) => `<tr><td>${p.i + 1}</td><td class="wrap-cell">${esc((p.q.prompt || "(image)").slice(0, 140))}</td><td>${esc(p.q.topic || "")}</td><td>${LETTERS[p.correctOpt]}</td><td class="num">${p.answered}/${p.n}</td><td class="num">${pct(p.correct, p.n)}</td>
-   <td>${p.dist.map((d, k) => `<span class="sw c${k}" style="display:inline-grid;width:auto;min-width:30px;height:24px;padding:0 6px;color:#fff;font-weight:700;font-size:.8rem;${k === p.correctOpt ? "outline:2px solid var(--ink)" : ""}">${d}</span>`).join(" ")}</td><td class="num">${fmtS(p.med)}</td><td class="num">${fmtS(p.mean)}</td></tr>`).join("")}</tbody></table></div>
+   <td>${p.dist.map((d, k) => `<span class="sw c${k}" style="display:inline-grid;width:auto;min-width:30px;height:24px;padding:0 6px;font-size:.8rem;${k === p.correctOpt ? "outline:2px solid var(--ink)" : ""}">${d}</span>`).join(" ")}</td><td class="num">${fmtS(p.med)}</td><td class="num">${fmtS(p.mean)}</td></tr>`).join("")}</tbody></table></div>
   <h2>Participants and leaderboard</h2><div class="table-wrap" style="margin-bottom:22px"><table><thead><tr><th class="num">Rank</th><th>Name</th><th>Research ID</th><th class="num">Score</th><th class="num">Correct</th><th class="num">Answered</th><th class="num">Median time</th><th>Device</th><th>AI report</th></tr></thead><tbody>
   ${people.map((p) => { const a = X.ai[p.uid]; return `<tr><td class="num">${p.rank}</td><td>${esc(p.name)}</td><td class="small">${esc(p.pid)}</td><td class="num">${p.s.toLocaleString()}</td><td class="num">${p.c}/${X.logs.length}</td><td class="num">${p.a}</td><td class="num">${fmtS(p.med)}</td>
    <td>${p.tk ? `<span class="chip warn">Switched ×${p.tk}</span>` : "–"}</td><td>${aiCell(a, p.uid)}</td></tr>`; }).join("")}</tbody></table></div>
@@ -2279,7 +2367,7 @@ function watchMyReport() {
 function reportPanel() {
   const p = S.play; const o = p.repOpen; const self = p.selfReport;
   const md = (self && self.md) || (o && o.md);
-  if (md) return `<div class="md" style="color:var(--stage-ink)">${mdToHtml(md)}</div><div class="row" style="margin-top:12px"><button class="btn primary" data-act="myDl">Download .md</button></div><p class="small muted">This report was written by AI from your recorded answers and timing. It's an interpretation, not a grade or a measurement. The host can see it. ${AI_CAUTION}</p>`;
+  if (md) return `<div class="md">${mdToHtml(md)}</div><div class="row" style="margin-top:12px"><button class="btn primary" data-act="myDl">Download .md</button></div><p class="small muted">This report was written by AI from your recorded answers and timing. It's an interpretation, not a grade or a measurement. The host can see it. ${AI_CAUTION}</p>`;
   if (p.selfBusy) return `<h3>Your learning report</h3><p>Generating your report on this device…</p>`;
   if (p.rep && p.rep.status === "failed") return `<h3>Your learning report</h3><p>Report generation didn't finish.</p>${C.sample && o && o.snapshot ? '<button class="btn primary" data-act="mySelfGen">Generate my report</button>' : '<p class="muted small">The host can retry from their dashboard.</p>'}`;
   return `<h3>Your learning report</h3><p>Your AI learning report is being prepared from this session's results. It will appear here and under "My live reports" on Home. <span class="waiting-dots"><span></span><span></span><span></span></span></p>`;

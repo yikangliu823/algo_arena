@@ -22,6 +22,10 @@ Code and comment rules for this repository are in agent.md. Repository text is E
     (no LANGSMITH_*/LANGCHAIN_TRACING* variable is set).
   - The owner may later replace the GPT verifier with DeepSeek; design doc section 15 lists what that changes.
 
+- Page source (owner, 2026-12-09): `site/index.html` is edited directly. The 2.1.1 patch build
+  (`tools/build-from-2.1.1.py` with its comments overlay) was removed, because it read a frozen page outside git, CI
+  never ran it, and the committed page had become the de facto source.
+
 - Northeastern email sign-in (decided and built 2026-11-09):
   - Students sign in with a Firebase email link sent to their Northeastern address (passwordless sign-in): they type
     the address, open the link in Outlook, and are signed in. Google sign-in stays as a second option, because the
