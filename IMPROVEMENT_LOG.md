@@ -237,3 +237,11 @@ fonts are gone. Owner copy changes: "Incorrect" for "Not quite", and the consent
 more." Two pre-existing sets-tab issues were fixed on the way (the meta separator and a repeated "New question set").
 Behavior, data-act actions, ids and flows are unchanged; three e2e expectations follow the owner's changes (lobby QR
 position, stage link color, consent link copy).
+
+## Paper ground and pixel-wordmark home (2026-12-17, owner approved)
+Every page moves from white to a #F6F3EE paper ground; fields, dialogs and secondary buttons stay white, wells and
+disabled fills become #E6E3DF, and disabled buttons use the muted ink so their text stays above 4.5:1. The home becomes
+a hairline grid: Join and Host in the left column, a canvas "AlgoArena" in the four answer colors on the right, the
+tabs below. Its motion decodes the letters from grey dots on the first visit and then stretches them in steps; it is
+static under reduced motion and pauses when hidden. Join now precedes Host. Behavior, data-act actions, ids and flows
+are unchanged, and no e2e expectation changed.
