@@ -198,7 +198,7 @@ No High findings left that can be fixed and verified here. Remaining Medium and 
 ## Release v1.2 for the QHoot study (2026-12-08)
 Reviewed against the IRB-confirmed QHoot requirements (M-01 to M-51); each change below is an owner decision of
 2026-12-08 unless marked. Branch `release/v1.2` from main c90d940. Build patches in tools/build-from-2.1.1.py carry the
-requirement ids (that build was removed on 2026-12-09; the file is in git history up to 341d09a).
+requirement ids (that build was removed on 2026-12-09; its last version is in git history at 3e671b7).
 
 | area | finding | change |
 |---|---|---|
@@ -227,3 +227,13 @@ requirement ids (that build was removed on 2026-12-09; the file is in git histor
 patches over the frozen 2.1.1 page, which lived outside git), `tools/apply_index_comments.py` and
 `tools/index-comments/`; their comments were already in the committed page. CI and `test/e2e/build_app.py` read
 only `site/index.html`, so nothing that runs changed. The page differs from 341d09a in its header comment only.
+
+## Visual redesign (2026-12-17, owner approved each screen group)
+One neutral system with a single magenta accent replaces the 2.1.1 look: white ground, ink text, Noto Sans 300 to 800,
+one filled primary (#E3007D) per view, answer colors magenta, cyan, green and orange. The projector uses light display
+type and full-bleed answer tiles; phone pages under 640 px and the game phone keep 2 px ink buttons; host pages and the
+projector's secondary buttons use 1 px grey lines. Dark-mode blocks, the violet tokens and the Atkinson and Bricolage
+fonts are gone. Owner copy changes: "Incorrect" for "Not quite", and the consent sentence ends with "Click to learn
+more." Two pre-existing sets-tab issues were fixed on the way (the meta separator and a repeated "New question set").
+Behavior, data-act actions, ids and flows are unchanged; three e2e expectations follow the owner's changes (lobby QR
+position, stage link color, consent link copy).
