@@ -333,7 +333,7 @@ with sync_playwright() as pw:
     if os.environ.get("E2E_SHOTS"):
         H.locator(".stage-inner").screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "host-lobby.png"))
     for F in (A, B):
-        F.fill("#code", code); F.check("#consent"); F.click('[data-act="join"]'); F.wait_for_selector("text=You're in", timeout=8000)
+        F.fill("#code", code); F.click('[data-act="join"]'); F.check("#consent"); F.click('.consent-sheet [data-act="join"]'); F.wait_for_selector("text=You're in", timeout=8000)
     H.wait_for_selector("text=2 ready", timeout=8000)
     check("host sees both players (pub query filtered by host)", True)
     H.click('[data-act="hStart"]')
@@ -459,7 +459,7 @@ with sync_playwright() as pw:
     check("resource links on the stage use the high-contrast color", lc == "rgb(17, 17, 17)", str(lc))
     dlg = H.evaluate("() => [reportDialog('x', null), reportDialog('x', { model: 'm', words: 1 })]")
     check("a student's own saved report shows the AI caution; the host's report view does not", caution in dlg[0] and caution not in dlg[1])
-    link = H.evaluate("() => { const d = document.createElement('div'); d.innerHTML = VIEWS.home(); const a = [...d.querySelectorAll('a')].find((x) => x.textContent === 'Click to learn more.'); return a ? [a.getAttribute('href'), a.target, a.rel, a.parentElement.textContent, a.getAttribute('aria-label')] : null; }")
+    link = H.evaluate("() => { const d = document.createElement('div'); d.innerHTML = consentSheet(); const a = [...d.querySelectorAll('a')].find((x) => x.textContent === 'Click to learn more.'); return a ? [a.getAttribute('href'), a.target, a.rel, a.parentElement.textContent, a.getAttribute('aria-label')] : null; }")
     check("the consent line ends with 'Click to learn more.', linking the study information in a new tab",
           link and link[0] == "https://docs.google.com/document/d/1QRinrzUdTy6GWB_7RnLM2zMooF_lh6soGCuvGA50sQk/edit?usp=sharing" and link[1] == "_blank" and "noopener" in link[2]
           and link[3].endswith("for this session. Click to learn more.") and link[4].startswith("Click to learn more") and "(opens in a new tab)" in link[4], str(link))
@@ -647,7 +647,7 @@ with sync_playwright() as pw:
     if os.environ.get("E2E_SHOTS"): H.locator(".panel.stack").screenshot(path=os.path.join(os.environ["E2E_SHOTS"], "launch-rehearsal.png"))
     H.click('[data-act="createRoom"]'); H.wait_for_selector(".join-line b", timeout=8000); code3 = H.inner_text(".join-line b").strip()
     A.click('[data-act="home"]'); A.wait_for_selector("#code", timeout=8000); sleep(2.0)  # let the home lists load and re-render first
-    A.fill("#code", code3); A.check("#consent"); A.click('[data-act="join"]'); A.wait_for_selector("text=You're in", timeout=8000)
+    A.fill("#code", code3); A.click('[data-act="join"]'); A.check("#consent"); A.click('.consent-sheet [data-act="join"]'); A.wait_for_selector("text=You're in", timeout=8000)
     H.wait_for_selector("text=1 ready", timeout=8000); H.click('[data-act="hStart"]')
     sid3 = wait_status("question")["sid"]
     A.wait_for_selector('[data-act="answer"]', timeout=6000); A.click(f'[data-act="answer"][data-i="{C[0]}"]'); wait_answers(sid3, 1, 0)

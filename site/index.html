@@ -385,6 +385,19 @@ main.home.cw{padding:0}
   .home.cw .cw-rest{padding:28px 16px 48px}
   .home.cw .cw-notes{padding:16px 16px 0}
 }
+.cw-host{display:flex;flex-direction:column;gap:12px}
+/* the consent bar keeps the page visible and lets it fade into the bar; a dark scrim under a fade turned into a grey band (owner, 2026-12-18) */
+.overlay.sheet{place-items:end stretch;padding:0;background:transparent}
+.overlay.sheet .dialog.consent-sheet{position:relative;max-width:none;max-height:none;overflow:visible;border-radius:0;background:var(--bg);
+  display:flex;align-items:center;gap:32px;padding:18px 48px}
+.overlay.sheet .dialog.consent-sheet::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:96px;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(246,243,238,0),rgba(246,243,238,.55) 55%,var(--bg));-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000);mask-image:linear-gradient(to bottom,transparent,#000)}
+.consent-sheet label.check{flex:1;max-width:760px}
+.consent-sheet label.check span{font-size:.95rem;line-height:1.6}
+.consent-sheet .row{flex-wrap:nowrap;margin-left:auto}
+@media (max-width:640px){.overlay.sheet .dialog.consent-sheet{flex-direction:column;align-items:stretch;gap:14px;padding:14px 16px 18px}
+  .consent-sheet .row{margin:0}.consent-sheet .row .btn{flex:1}}
 </style>
 </head>
 <body>
@@ -692,7 +705,7 @@ function render() {
   const before = flipCapture();
   const scrollY = window.scrollY;
   const v = VIEWS[S.view] ? VIEWS[S.view](S.args) : "";
-  app.innerHTML = topbar() + v + (S.dialog ? `<div class="overlay" role="dialog" aria-modal="true">${S.dialog()}</div>` : "") + (S.modal ? `<div class="overlay modal-layer" role="alertdialog" aria-modal="true">${modalHtml()}</div>` : "") + (S.displaced ? displacedOverlay() : "");
+  app.innerHTML = topbar() + v + (S.dialog ? `<div class="overlay${S.dialog === consentSheet ? " sheet" : ""}" role="dialog" aria-modal="true"${S.dialog === consentSheet ? ' aria-label="Join this game"' : ""}>${S.dialog()}</div>` : "") + (S.modal ? `<div class="overlay modal-layer" role="alertdialog" aria-modal="true">${modalHtml()}</div>` : "") + (S.displaced ? displacedOverlay() : "");
   if (AFTER[S.view]) AFTER[S.view](S.args);
   flipPlay(before);
   if (S.modal && !(document.activeElement && document.activeElement.closest(".modal-layer"))) { const f = $(".modal-layer [data-mfield]") || $('.modal-layer [data-act="mOk"]'); if (f) f.focus(); }
@@ -994,11 +1007,10 @@ VIEWS.home = () => {
   const intro = HOME_ART.elapsed() < 1.2 ? " cw-intro" : "";
   return `<main class="home paper cw${intro}" style="--cw-t:-${HOME_ART.elapsed().toFixed(2)}s"><h1 class="sr-only">AlgoArena</h1>${active || playing ? `<div class="cw-notes">${active}${playing}</div>` : ""}
   <section class="cw-grid"><div class="cw-col">
-    <div class="tile join"><h2>Join a game</h2><div class="cw-join"><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(joinPrefill())}"></label>
-      <label class="check"><input type="checkbox" id="consent"><span>I understand the host of this game will see my answers, response times, and an AI-generated learning report for this session. <a href="${STUDY_INFO_URL}" target="_blank" rel="noopener noreferrer" aria-label="Click to learn more about the study (opens in a new tab)">Click to learn more.</a></span></label>
+    <div class="tile join"><h2>Join a game</h2><div class="cw-join"><label class="f">Room code<input id="code" class="codein" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC123" value="${esc(S.joinCode || joinPrefill())}"></label>
       <button class="btn primary big" data-act="join">Join game</button></div></div>
     <div class="tile host"><h2>Host a live game</h2><p>Pick a question set, put the join code on the projector, and run the questions at your pace. Everyone answers every question; speed and correctness decide the score.</p>
-      <div class="row"><button class="btn primary big" data-act="tab" data-tab="sets">Choose a question set</button><button class="btn ghost" data-act="newSet">Create a set</button></div></div></div>
+      <div class="cw-host"><button class="btn primary big" data-act="tab" data-tab="sets">Choose a question set</button><button class="btn ghost" data-act="newSet">Create a set</button></div></div></div>
     <div class="cw-art" aria-hidden="true"><canvas></canvas></div></section>
   <section class="cw-rest">
   <div class="tabs" role="tablist">${[["sets", "sets"], ["bank", "bank"], ["sessions", "sessions"], ["reports", "reports"], ["lib", "resources"]].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join("")}</div>
@@ -1936,17 +1948,31 @@ function qrSvg(text) {
 }
 
 /* ===================== Live Classroom: participant ===================== */
+/** The consent sheet Join game opens: the box must be ticked for this room before the sheet's own Join game works. */
+function consentSheet() {
+  return `<div class="dialog consent-sheet">
+    <label class="check"><input type="checkbox" id="consent"${S.joinConsent ? " checked" : ""}><span>I understand the host of this game will see my answers, response times, and an AI-generated learning report for this session. <a href="${STUDY_INFO_URL}" target="_blank" rel="noopener noreferrer" aria-label="Click to learn more about the study (opens in a new tab)">Click to learn more.</a></span></label>
+    <div class="row"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary" data-act="join"${S.joinConsent ? "" : " disabled"}>Confirm</button></div></div>`;
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "consent") return;
+  S.joinConsent = e.target.checked; const b = $('.consent-sheet [data-act="join"]'); if (b) b.disabled = !S.joinConsent;
+});
 ACT.join = async (btn) => {
-  const code = ($("#code").value || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{6}$/.test(code)) return toast("Room codes have 6 letters and numbers.");
+  if (!btn.closest(".consent-sheet")) {
+    const code = ($("#code").value || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) return toast("Room codes have 6 letters and numbers.");
+    S.joinCode = code; S.joinConsent = false; openDialog(consentSheet); $("#consent").focus(); return;
+  }
   if (!$("#consent").checked) return toast("Check the box to confirm you understand what the host will see.");
+  const code = S.joinCode;
   btn.disabled = true;
   try {
     const c = await dget(P.code(code));
-    if (c && c.hostId === S.uid) { btn.disabled = false; return toast("You're the host of this game. Use Resume hosting instead."); }
+    if (c && c.hostId === S.uid) { closeDialog(); return toast("You're the host of this game. Use Resume hosting instead."); }
     const room = c ? await joinByCode(c, code) : null;
-    if (!room) { btn.disabled = false; return toast(`No open game uses code ${code}. Check the code on the screen.`); }
-    await enterRoom(room, true);
+    if (!room) { closeDialog(); return toast(`No open game uses code ${code}. Check the code on the screen.`); }
+    S.joinCode = ""; await enterRoom(room, true);
   } catch (e) { btn.disabled = false; throw e; }
 };
 /** Membership is refused unless the code and sid are the room's current ones and the game has not ended. */

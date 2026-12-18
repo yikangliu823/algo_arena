@@ -194,8 +194,9 @@ def run_game(pages, questions):
     for p in (A, B):
         p.wait_for_selector("#code", timeout=20000)
         p.fill("#code", code)
-        p.check("#consent")
         p.click('[data-act="join"]')
+        p.check("#consent")
+        p.click('.consent-sheet [data-act="join"]')
         p.wait_for_selector("text=You're in", timeout=15000)
     H.wait_for_selector("text=2 ready", timeout=15000)
     H.click('[data-act="hStart"]')
