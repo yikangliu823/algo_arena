@@ -245,3 +245,10 @@ a hairline grid: Join and Host in the left column, a canvas "AlgoArena" in the f
 tabs below. Its motion decodes the letters from grey dots on the first visit and then stretches them in steps; it is
 static under reduced motion and pauses when hidden. Join now precedes Host. Behavior, data-act actions, ids and flows
 are unchanged, and no e2e expectation changed.
+
+## Consent bar at join time (2026-12-18, owner approved)
+The consent sentence leaves the home's Join column. Join game now checks the code format and opens a full-width bar at
+the bottom of the screen with the same sentence, link and checkbox; its Confirm button stays disabled until the box is
+ticked, and Cancel keeps the typed code. The bar has no dark scrim: the page fades into it. On the host side, Choose a
+question set and Create a set now match the Join game width. The consent text, consentAt and the join checks are
+unchanged; the e2e and I6 join steps now click Join game, tick the box and press Confirm.
