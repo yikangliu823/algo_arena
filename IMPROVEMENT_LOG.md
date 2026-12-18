@@ -198,7 +198,7 @@ No High findings left that can be fixed and verified here. Remaining Medium and 
 ## Release v1.2 for the QHoot study (2026-12-08)
 Reviewed against the IRB-confirmed QHoot requirements (M-01 to M-51); each change below is an owner decision of
 2026-12-08 unless marked. Branch `release/v1.2` from main c90d940. Build patches in tools/build-from-2.1.1.py carry the
-requirement ids.
+requirement ids (that build was removed on 2026-12-09; the file is in git history up to 341d09a).
 
 | area | finding | change |
 |---|---|---|
@@ -221,3 +221,9 @@ requirement ids.
 - Verified (2026-12-08): browser e2e 146/146 (mock); rules 31/31 plus the property test, every rule condition seen
   true and false; storage rules 11/11; I6 oracle 11/11 on the emulators with the real SDK; functions unit 95/95, functions
   emulator 16/16; tsc 0.
+
+## Patch build removed (2026-12-09, owner decision)
+`site/index.html` is now the page's source and is edited directly. Removed `tools/build-from-2.1.1.py` (192 anchored
+patches over the frozen 2.1.1 page, which lived outside git), `tools/apply_index_comments.py` and
+`tools/index-comments/`; their comments were already in the committed page. CI and `test/e2e/build_app.py` read
+only `site/index.html`, so nothing that runs changed. The page differs from 341d09a in its header comment only.

@@ -146,8 +146,9 @@ owner and approved before the build patch is written.
 - A set with pending drafts can be edited and saved, but "Launch" is disabled until every draft is accepted or
   discarded.
 
-As built (2026-11-05; mock approved by the owner the same day; build patches in `tools/build-from-2.1.1.py`, platform
-capability `claude.use("draft")` in `site/platform-firebase.js`):
+As built (2026-11-05; mock approved by the owner the same day; page changes were then build patches to the 2.1.1
+page and are now in `site/index.html`, edited directly; platform capability `claude.use("draft")` in
+`site/platform-firebase.js`):
 
 - Drafts are documents in `data/users/{uid}/profile/sets/{setId}/drafts`; the set's `drafts` field counts them, and
   both "Host this set live" and the Home list's "Host live" are disabled while it is above zero (the launch action
